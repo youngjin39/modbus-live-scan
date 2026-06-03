@@ -205,6 +205,81 @@
   },
   "changes": [
     {
+      "id": "p7-s2-github-actions-build-workflow-2026-06-04",
+      "status": "pass",
+      "state": "complete",
+      "slice": "P7.S2 GitHub Actions Build Workflow",
+      "scope": "Add an automatic GitHub Actions build workflow that runs on branch push, main pull requests, and manual dispatch; verifies product tests and ruff; builds the wheel; builds the Windows PyInstaller bundle; and uploads build artifacts without changing product runtime behavior.",
+      "targets": [
+        ".github/workflows/build.yml",
+        "tests/test_github_build_workflow.py",
+        "tasks/tdd.json",
+        "tasks/plan.md"
+      ],
+      "red_first": {
+        "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/test_github_build_workflow.py",
+        "result": "Failed before implementation with 4 failures because .github/workflows/build.yml did not exist."
+      },
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/test_github_build_workflow.py",
+          "notes": "Verified 4 workflow contract tests covering push/PR/manual triggers, test/lint/build commands, artifacts, timeout, and no secret/write permission requirements."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/test_github_build_workflow.py tests/test_windows_packaging.py tests/ui/test_pixel_icon_smoke.py",
+          "notes": "Verified workflow contract alongside packaging and UI icon smoke tests: 14 tests passed."
+        },
+        "e2e": {
+          "status": "pass",
+          "command": "uv --native-tls build --wheel; uv --native-tls run --with pyinstaller pyinstaller --noconfirm --clean packaging/windows/modbus-live-scan.spec",
+          "notes": "Locally executed the same build stages represented by the workflow: wheel build passed and PyInstaller Windows bundle build passed."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "This slice changes GitHub Actions automation, not a browser surface."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/test_github_build_workflow.py",
+          "notes": "Verified build runs on main/codex branch push, main pull_request, and workflow_dispatch instead of manual-only coverage."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras ruff check tests/test_github_build_workflow.py",
+          "notes": "Verified workflow-contract tests lint clean; no product runtime source files are touched."
+        },
+        "availability": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/test_github_build_workflow.py",
+          "notes": "Verified workflow uses timeout-minutes and upload-artifact if-no-files-found failure behavior."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "CI workflow creation is not a product throughput-sensitive runtime path."
+        },
+        "soak": {
+          "status": "not_applicable",
+          "reason": "No long-running product resource lifecycle is changed."
+        },
+        "security": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/test_github_build_workflow.py",
+          "notes": "Verified workflow does not reference secrets or privileged token permissions."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "uv --native-tls build --wheel",
+          "notes": "Verified the wheel build succeeds with current package metadata and UI assets; dist/modbus_live_scan-0.1.0-py3-none-any.whl was produced."
+        },
+        "transaction_locking": {
+          "status": "not_applicable",
+          "reason": "No database transaction, concurrent writer, migration, or lock boundary is touched."
+        }
+      }
+    },
+    {
       "id": "p7-s1-product-pixel-icons-ui-smoke-2026-06-04",
       "status": "pass",
       "state": "complete",
