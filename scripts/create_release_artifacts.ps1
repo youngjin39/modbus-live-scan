@@ -42,8 +42,19 @@ if ($artifactFiles.Count -lt 2) {
 
 $checksumPath = Join-Path $dist "SHA256SUMS.txt"
 $checksumLines = foreach ($file in $artifactFiles | Sort-Object) {
-    $hash = Get-FileHash -Algorithm SHA256 -LiteralPath $file
-    "$($hash.Hash.ToLowerInvariant())  $(Split-Path -Leaf $file)"
+    $stream = [System.IO.File]::OpenRead($file)
+    $sha256 = $null
+    try {
+        $sha256 = [System.Security.Cryptography.SHA256]::Create()
+        $hashBytes = $sha256.ComputeHash($stream)
+        $hash = -join ($hashBytes | ForEach-Object { $_.ToString("x2") })
+    } finally {
+        if ($null -ne $sha256) {
+            $sha256.Dispose()
+        }
+        $stream.Dispose()
+    }
+    "$hash  $(Split-Path -Leaf $file)"
 }
 
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
