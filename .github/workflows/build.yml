@@ -13,15 +13,22 @@ on:
 jobs:
   windows_product_build:
     name: Windows product build
-    runs-on: windows-latest
+    runs-on: windows-2025
     timeout-minutes: 30
 
     steps:
+      - name: Configure Git checkout for generated symlink mirrors
+        run: |
+          git config --global core.symlinks false
+          git config --global core.longpaths true
+
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.12'
 
@@ -48,18 +55,18 @@ jobs:
 
       - name: Build Windows bundle
         run: >
-          uv --native-tls run --with pyinstaller pyinstaller --noconfirm --clean
+          uv --native-tls run --with pyinstaller python -m PyInstaller --noconfirm --clean
           packaging/windows/modbus-live-scan.spec
 
       - name: Upload wheel
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: modbus-live-scan-wheel
           path: dist/*.whl
           if-no-files-found: error
 
       - name: Upload Windows bundle
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: modbus-live-scan-windows-bundle
           path: dist/modbus-live-scan/**

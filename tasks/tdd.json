@@ -205,6 +205,81 @@
   },
   "changes": [
     {
+      "id": "p7-s3-windows-actions-checkout-symlink-fix-2026-06-04",
+      "status": "pass",
+      "state": "complete",
+      "slice": "P7.S3 Windows Actions Checkout Symlink Fix",
+      "scope": "Fix the Windows product build workflow failure where checkout attempts to materialize generated .agents/skills symlinks and fails with Filename too long; also update official GitHub actions to Node 24-capable versions and pin the Windows runner label explicitly without changing product runtime behavior.",
+      "targets": [
+        ".github/workflows/build.yml",
+        "tests/test_github_build_workflow.py",
+        "tasks/tdd.json",
+        "tasks/plan.md"
+      ],
+      "red_first": {
+        "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/test_github_build_workflow.py",
+        "result": "Failed before implementation with 3 failures: workflow still used windows-latest, lacked core.symlinks/core.longpaths checkout preparation, and still used Node 20-era action versions."
+      },
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/test_github_build_workflow.py",
+          "notes": "Verified 6 workflow contract tests for checkout symlink/longpath config, Node 24-capable action versions, explicit Windows runner label, artifact behavior, and no privileged secrets/permissions."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/test_github_build_workflow.py tests/test_windows_packaging.py",
+          "notes": "Verified workflow contract with packaging tests; full product regression also passed with 247 tests."
+        },
+        "e2e": {
+          "status": "pass",
+          "command": "uv --native-tls build --wheel; uv --native-tls run --with pyinstaller python -m PyInstaller --noconfirm --clean packaging/windows/modbus-live-scan.spec; .\\dist\\modbus-live-scan\\modbus-live-scan.exe --packaging-smoke .\\build\\ci-fix-smoke",
+          "notes": "Locally re-ran the build stages represented by the fixed workflow: wheel build passed, PyInstaller bundle passed via python -m PyInstaller, and packaged smoke passed."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "This slice changes GitHub Actions automation, not a browser surface."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/test_github_build_workflow.py",
+          "notes": "Pinned the generated .agents/skills symlink checkout edge case with core.symlinks=false and core.longpaths=true before checkout."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras ruff check tests/test_github_build_workflow.py",
+          "notes": "Verified workflow-contract tests lint clean and no product runtime files are touched."
+        },
+        "availability": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/test_github_build_workflow.py",
+          "notes": "Existing workflow contract keeps timeout-minutes and artifact missing-file failure behavior."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "CI checkout configuration is not a product throughput-sensitive runtime path."
+        },
+        "soak": {
+          "status": "not_applicable",
+          "reason": "No long-running product resource lifecycle is changed."
+        },
+        "security": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/test_github_build_workflow.py",
+          "notes": "Verified workflow still avoids secrets and privileged token permissions; checkout persist-credentials is false."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "uv --native-tls build --wheel",
+          "notes": "Verified local wheel build remains compatible after workflow-only changes; official checkout/setup-python versions were moved to Node 24-capable releases."
+        },
+        "transaction_locking": {
+          "status": "not_applicable",
+          "reason": "No database transaction, concurrent writer, migration, or lock boundary is touched."
+        }
+      }
+    },
+    {
       "id": "p7-s2-github-actions-build-workflow-2026-06-04",
       "status": "pass",
       "state": "complete",

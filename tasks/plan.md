@@ -27,3 +27,5 @@ Step P6: DONE | finished=2026-06-03 | scope=P6 Field Hardening And Packaging. Lo
 Step P7: DONE | started=2026-06-04 | finished=2026-06-04 | scope=P7.S1 Product Pixel Icons And Clickable UI Smoke. Deterministic project-local pixel icons, PySide6 app/window/toolbar application, packaging bundle wiring, Qt button-click TDD, real Windows visual smoke capture, light-theme readability polish, and RX-only/no-TX regression are implemented and verified.
 
 Step P7.S2: DONE | started=2026-06-04 | finished=2026-06-04 | scope=GitHub Actions automatic build workflow. Branch push / PR / manual build automation for product tests, lint, wheel build, Windows PyInstaller bundle, and build artifact upload is implemented and locally verified.
+
+Step P7.S3: DONE | started=2026-06-04 | finished=2026-06-04 | scope=Windows Actions checkout symlink fix. Fixed Windows checkout failure on generated .agents symlinks with pre-checkout Git config, updated official Actions versions for Node 24 readiness, pinned the Windows runner label explicitly, switched PyInstaller build to `python -m PyInstaller`, and kept local build verification passing.

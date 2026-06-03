@@ -22,7 +22,7 @@ def test_build_workflow_should_execute_tests_lint_wheel_and_windows_bundle():
     source = _workflow_source()
 
     assert (
-        "runs-on: windows-latest" in source,
+        "runs-on: windows-2025" in source,
         "python-version: '3.12'" in source,
         "uv --native-tls run --all-extras python -m pytest" in source,
         "tests/protocol tests/domain tests/storage tests/export tests/ui" in source,
@@ -30,9 +30,33 @@ def test_build_workflow_should_execute_tests_lint_wheel_and_windows_bundle():
         "tests/test_windows_packaging.py" in source,
         "uv --native-tls run --all-extras ruff check src/modbus_live_scan tests" in source,
         "uv --native-tls build --wheel" in source,
-        "uv --native-tls run --with pyinstaller pyinstaller --noconfirm --clean" in source,
+        "uv --native-tls run --with pyinstaller python -m PyInstaller --noconfirm --clean"
+        in source,
         "packaging/windows/modbus-live-scan.spec" in source,
     ) == (True, True, True, True, True, True, True, True, True, True)
+
+
+def test_build_workflow_should_disable_windows_symlink_checkout_materialization():
+    source = _workflow_source()
+
+    assert (
+        "git config --global core.symlinks false" in source,
+        "git config --global core.longpaths true" in source,
+        "uses: actions/checkout@v6" in source,
+        "persist-credentials: false" in source,
+    ) == (True, True, True, True)
+
+
+def test_build_workflow_should_use_node24_capable_official_actions():
+    source = _workflow_source()
+
+    assert (
+        "uses: actions/checkout@v6" in source,
+        "uses: actions/setup-python@v6" in source,
+        "uses: actions/upload-artifact@v7" in source,
+        "actions/checkout@v4" not in source,
+        "actions/setup-python@v5" not in source,
+    ) == (True, True, True, True, True)
 
 
 def test_build_workflow_should_publish_build_artifacts_with_failure_on_missing_files():
