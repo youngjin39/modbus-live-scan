@@ -205,6 +205,90 @@
   },
   "changes": [
     {
+      "id": "p7-s1-product-pixel-icons-ui-smoke-2026-06-04",
+      "status": "pass",
+      "state": "complete",
+      "slice": "P7.S1 Product Pixel Icons And Clickable UI Smoke",
+      "scope": "Add deterministic project-local pixel art icons for the Modbus Live Scan app and compact toolbar controls, apply them to the PySide6 workspace and Windows packaging data bundle, and verify with executable Qt click tests plus a visual smoke capture without changing serial capture behavior, storage contracts, layout structure, or RX-only safety boundaries.",
+      "targets": [
+        "tasks/tdd.json",
+        "tasks/plan.md",
+        "tests/ui/test_pixel_icon_smoke.py",
+        "tests/test_windows_packaging.py",
+        "src/modbus_live_scan/ui/main_window.py",
+        "src/modbus_live_scan/ui/pixel_icons.py",
+        "src/modbus_live_scan/ui/assets/__init__.py",
+        "src/modbus_live_scan/ui/assets/app_icon.xpm",
+        "src/modbus_live_scan/ui/assets/refresh_ports.xpm",
+        "src/modbus_live_scan/ui/assets/connect_rx.xpm",
+        "src/modbus_live_scan/ui/assets/stop_capture.xpm",
+        "src/modbus_live_scan/ui/assets/export_evidence.xpm",
+        "src/modbus_live_scan/ui/assets/wiring_guide.xpm",
+        "packaging/windows/modbus-live-scan.spec"
+      ],
+      "red_first": {
+        "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/ui/test_pixel_icon_smoke.py tests/test_windows_packaging.py",
+        "result": "Failed before implementation with collection error: ModuleNotFoundError for modbus_live_scan.ui.pixel_icons; after adding the module, initial visual smoke exposed an actual Windows light-theme readability issue that was fixed before closeout."
+      },
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/ui/test_pixel_icon_smoke.py",
+          "notes": "Verified 5 focused tests for nonblank pixel icon assets, window/action/button icon application, real Qt mouse-click action routing, light-theme readability tokens, and nonblank 1280x720 visual smoke capture."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/protocol tests/domain tests/storage tests/export tests/ui tests/integration tests/capture tests/test_project_metadata.py tests/test_windows_packaging.py",
+          "notes": "Verified protocol/domain/storage/export/UI/integration/capture/project/packaging regression: 241 passed."
+        },
+        "e2e": {
+          "status": "pass",
+          "command": "Remove-Item Env:QT_QPA_PLATFORM -ErrorAction SilentlyContinue; $env:PYTHONPATH='src'; <Qt smoke script>",
+          "notes": "Launched the real Windows Qt platform window, created a project, clicked Refresh COM ports and Guide via QTest.mouseClick, and saved build/ui-smoke/main-window-clicked-smoke-windows.png at 1280x720."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "The product is a PySide6 desktop app and this slice adds no browser surface."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/ui/test_pixel_icon_smoke.py",
+          "notes": "Verified every expected icon name resolves to a non-null, nonblank QIcon and blank visual captures are rejected."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras ruff check src/modbus_live_scan/ui/main_window.py src/modbus_live_scan/ui/pixel_icons.py tests/ui/test_pixel_icon_smoke.py tests/test_windows_packaging.py",
+          "notes": "Verified lint for touched UI and packaging tests; icon loading stays inside the UI package and existing app-shell import-boundary tests remained passing."
+        },
+        "availability": {
+          "status": "not_applicable",
+          "reason": "No retry, timeout, queue, worker lifecycle, or recovery service is changed."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "Small UI icon assets and click smoke tests are not throughput-sensitive runtime paths."
+        },
+        "soak": {
+          "status": "not_applicable",
+          "reason": "No long-running capture or worker lifecycle is introduced."
+        },
+        "security": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/protocol/test_safety_contract.py tests/ui/test_app_shell.py tests/test_windows_packaging.py",
+          "notes": "Verified RX-only protocol safety, app-shell no-TX/import-boundary checks, and packaging entry safety checks remained passing."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/test_windows_packaging.py; uv --native-tls build --wheel",
+          "notes": "Verified PyInstaller spec bundles src/modbus_live_scan/ui/assets/*.xpm into modbus_live_scan/ui/assets, existing packaging smoke tests remain passing, the wheel builds, and the wheel contains all 6 XPM assets."
+        },
+        "transaction_locking": {
+          "status": "not_applicable",
+          "reason": "No database transaction, concurrent writer, migration, or lock boundary is touched."
+        }
+      }
+    },
+    {
       "id": "codex-agent-readme-derivation-guard-2026-06-03",
       "status": "pass",
       "state": "complete",

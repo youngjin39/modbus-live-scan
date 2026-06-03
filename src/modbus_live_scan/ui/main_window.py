@@ -8,6 +8,7 @@ from modbus_live_scan.app.application import (
     ProjectController,
     ProjectWorkspaceState,
 )
+from modbus_live_scan.ui.pixel_icons import load_pixel_icon
 
 
 class MainWindow(QtWidgets.QMainWindow):
@@ -19,6 +20,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
         self.setObjectName("main_window")
         self.setWindowTitle("Modbus Live Scan")
+        self.setWindowIcon(load_pixel_icon("app_icon"))
         self.resize(1280, 720)
         self.statusBar().setObjectName("application_status_bar")
         self.statusBar().setAccessibleName("Application status")
@@ -108,14 +110,16 @@ class MainWindow(QtWidgets.QMainWindow):
         file_menu.addSeparator()
         file_menu.addAction("Exit", self.close)
 
-        self._connect_action = capture_menu.addAction("Connect")
+        self._connect_action = QtGui.QAction(load_pixel_icon("connect_rx"), "Connect", self)
         self._connect_action.setObjectName("connect_action")
-        self._stop_action = capture_menu.addAction("Stop")
+        capture_menu.addAction(self._connect_action)
+        self._stop_action = QtGui.QAction(load_pixel_icon("stop_capture"), "Stop", self)
         self._stop_action.setObjectName("stop_action")
         self._stop_action.setEnabled(False)
+        capture_menu.addAction(self._stop_action)
 
         self._refresh_ports_action = QtGui.QAction(
-            self.style().standardIcon(QtWidgets.QStyle.StandardPixmap.SP_BrowserReload),
+            load_pixel_icon("refresh_ports"),
             "Refresh COM Ports",
             self,
         )
@@ -124,17 +128,32 @@ class MainWindow(QtWidgets.QMainWindow):
         self._refresh_ports_action.setToolTip("Refresh COM ports")
         capture_menu.addAction(self._refresh_ports_action)
 
-        self._map_csv_export_action = QtGui.QAction("Map CSV", self)
+        self._map_csv_export_action = QtGui.QAction(
+            load_pixel_icon("export_evidence"),
+            "Map CSV",
+            self,
+        )
         self._map_csv_export_action.setObjectName("map_csv_export_action")
         self._map_csv_export_action.setShortcut(QtGui.QKeySequence("Ctrl+E"))
         self._map_csv_export_action.setToolTip("Export observed map as CSV")
-        self._raw_jsonl_export_action = QtGui.QAction("Raw JSONL", self)
+        self._raw_jsonl_export_action = QtGui.QAction(
+            load_pixel_icon("export_evidence"),
+            "Raw JSONL",
+            self,
+        )
         self._raw_jsonl_export_action.setObjectName("raw_jsonl_export_action")
         self._raw_jsonl_export_action.setToolTip("Export raw event evidence as JSONL")
         export_menu.addAction(self._map_csv_export_action)
         export_menu.addAction(self._raw_jsonl_export_action)
         view_menu.addAction("Address Style")
-        help_menu.addAction("RX-Only Wiring Guide")
+        self._wiring_guide_action = QtGui.QAction(
+            load_pixel_icon("wiring_guide"),
+            "RX-Only Wiring Guide",
+            self,
+        )
+        self._wiring_guide_action.setObjectName("wiring_guide_action")
+        self._wiring_guide_action.setToolTip("Open RX-only wiring guide")
+        help_menu.addAction(self._wiring_guide_action)
         self._project_actions.extend(
             [
                 self._refresh_ports_action,
@@ -175,9 +194,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self._refresh_ports_button.setAccessibleName("Refresh COM ports")
         self._refresh_ports_button.setToolTip("Refresh COM ports")
         self._refresh_ports_button.setShortcut(self._refresh_ports_action.shortcut())
-        self._refresh_ports_button.setIcon(
-            self.style().standardIcon(QtWidgets.QStyle.StandardPixmap.SP_BrowserReload)
-        )
+        self._refresh_ports_button.setIcon(load_pixel_icon("refresh_ports"))
+        self._refresh_ports_button.clicked.connect(self._refresh_ports_action.trigger)
         self._refresh_ports_button.setFixedWidth(34)
         toolbar.addWidget(self._refresh_ports_button)
 
@@ -197,6 +215,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self._connect_button.setObjectName("connect_button")
         self._connect_button.setAccessibleName("Connect capture")
         self._connect_button.setToolTip("Connect RX capture")
+        self._connect_button.setIcon(load_pixel_icon("connect_rx"))
+        self._connect_button.clicked.connect(self._connect_action.trigger)
         toolbar.addWidget(self._connect_button)
 
         self._rx_only_badge = QtWidgets.QLabel("RX-only", self)
@@ -213,6 +233,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self._wiring_guide_button.setObjectName("wiring_guide_button")
         self._wiring_guide_button.setAccessibleName("RX-only wiring guide")
         self._wiring_guide_button.setToolTip("Open RX-only wiring guide")
+        self._wiring_guide_button.setIcon(load_pixel_icon("wiring_guide"))
+        self._wiring_guide_button.clicked.connect(self._wiring_guide_action.trigger)
         toolbar.addWidget(self._wiring_guide_button)
 
         self._project_controls.extend(
@@ -345,11 +367,68 @@ class MainWindow(QtWidgets.QMainWindow):
     def _apply_flat_workspace_style(self) -> None:
         self.setStyleSheet(
             """
-            QMainWindow { background: #f7f8fa; color: #1f2933; }
+            QMainWindow,
+            QWidget {
+                background: #f7f8fa;
+                color: #1f2933;
+            }
+            QMenuBar,
+            QMenu {
+                background: #ffffff;
+                color: #1f2933;
+            }
             QToolBar { background: #ffffff; border-bottom: 1px solid #d8dde5; spacing: 6px; }
+            QLabel,
+            QComboBox,
+            QPushButton {
+                background: #ffffff;
+                color: #1f2933;
+            }
+            QComboBox,
+            QPushButton {
+                border: 1px solid #cbd5e1;
+                padding: 2px 6px;
+                min-height: 22px;
+            }
+            QPushButton:disabled {
+                color: #64748b;
+                background: #f1f5f9;
+            }
+            QPlainTextEdit,
+            QTableWidget,
+            QListWidget {
+                background: #ffffff;
+                color: #1f2933;
+                border: 1px solid #cbd5e1;
+                selection-background-color: #dbeafe;
+                selection-color: #0f172a;
+            }
+            QHeaderView::section {
+                background: #eef2f7;
+                color: #1f2933;
+                border: 0;
+                border-right: 1px solid #cbd5e1;
+                border-bottom: 1px solid #cbd5e1;
+                padding: 3px 6px;
+            }
+            QTabWidget::pane {
+                border: 1px solid #cbd5e1;
+                background: #ffffff;
+            }
+            QTabBar::tab {
+                background: #eef2f7;
+                color: #1f2933;
+                border: 1px solid #cbd5e1;
+                padding: 4px 10px;
+            }
+            QTabBar::tab:selected {
+                background: #ffffff;
+                border-bottom-color: #ffffff;
+            }
             QSplitter::handle { background: #d8dde5; }
             QLabel#rx_only_badge {
                 color: #334155;
+                background: #ffffff;
                 border: 1px solid #d8dde5;
                 padding: 3px 6px;
                 font-weight: 600;

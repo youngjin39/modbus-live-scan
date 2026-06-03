@@ -17,9 +17,11 @@ def test_pyinstaller_spec_targets_app_and_bundles_required_data_files():
         "name='modbus-live-scan'" in source or 'name="modbus-live-scan"' in source,
         "src/modbus_live_scan/storage/migrations/*.sql" in source,
         "modbus_live_scan/storage/migrations" in source,
+        "src/modbus_live_scan/ui/assets/*.xpm" in source,
+        "modbus_live_scan/ui/assets" in source,
         "docs/hardware/rx-only-wiring-guide.md" in source,
         "docs/hardware" in source,
-    ) == (True, True, True, True, True, True)
+    ) == (True, True, True, True, True, True, True, True)
 
 
 def test_packaging_smoke_creates_project_db_and_exports_csv_and_jsonl(tmp_path):

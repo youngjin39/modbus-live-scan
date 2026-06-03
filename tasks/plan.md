@@ -23,3 +23,5 @@ Step P4: DONE | finished=2026-06-03 | scope=P4 Replay Workspace UI. App shell/pr
 Step P5: DONE | finished=2026-06-03 | scope=P5 Live Serial Capture. Serial profile validation/COM discovery, RX worker thread, fake-live capture orchestration, live capture counters, timeout flush, and UI-ready live diagnostics are implemented and verified without serial writes.
 
 Step P6: DONE | finished=2026-06-03 | scope=P6 Field Hardening And Packaging. Long capture guardrails, session browser/replay inspection, UI accessibility polish, wheel build fix, PyInstaller Windows bundle config, GUI entrypoint startup, and repeatable packaged smoke workflow are implemented and verified without live serial hardware.
+
+Step P7: DONE | started=2026-06-04 | finished=2026-06-04 | scope=P7.S1 Product Pixel Icons And Clickable UI Smoke. Deterministic project-local pixel icons, PySide6 app/window/toolbar application, packaging bundle wiring, Qt button-click TDD, real Windows visual smoke capture, light-theme readability polish, and RX-only/no-TX regression are implemented and verified.

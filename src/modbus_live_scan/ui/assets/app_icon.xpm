@@ -1,0 +1,27 @@
+/* XPM */
+static char * app_icon_xpm[] = {
+"16 16 7 1",
+"  c None",
+". c #1F2937",
+"b c #2563EB",
+"g c #16A34A",
+"r c #DC2626",
+"w c #F8FAFC",
+"y c #FACC15",
+"................",
+".wwwwwwwwwwwwww.",
+".wbbbbbbbbbbbbw.",
+".wbwgwgwgwgwbbw.",
+".wbbbbbbbbbbbbw.",
+".w....bb....bbw.",
+".w.y..bb..y.bbw.",
+".w....bb....bbw.",
+".wbbbbbbbbbbbbw.",
+".wbg....r...gbw.",
+".wbbg..r..gbbbw.",
+".wbbbbrrbbbbbbw.",
+".wbbbr..rbbbbbw.",
+".wbbb....bbbbbw.",
+".wwwwwwwwwwwwww.",
+"................"
+};

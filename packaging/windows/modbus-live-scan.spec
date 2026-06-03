@@ -5,10 +5,12 @@ from pathlib import Path
 ROOT = Path(SPECPATH).parents[1]
 ENTRYPOINT = "src/modbus_live_scan/app/__main__.py"
 MIGRATIONS_SQL = "src/modbus_live_scan/storage/migrations/*.sql"
+UI_ASSETS_XPM = "src/modbus_live_scan/ui/assets/*.xpm"
 RX_ONLY_GUIDE = "docs/hardware/rx-only-wiring-guide.md"
 
 datas = [
     (str(ROOT / MIGRATIONS_SQL), "modbus_live_scan/storage/migrations"),
+    (str(ROOT / UI_ASSETS_XPM), "modbus_live_scan/ui/assets"),
     (str(ROOT / RX_ONLY_GUIDE), "docs/hardware"),
 ]
 
