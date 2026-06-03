@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  quality:
+    name: Lint, Test, Wheel
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv --native-tls sync --all-extras
+
+      - name: Lint
+        env:
+          PYTHONPATH: src
+          QT_QPA_PLATFORM: offscreen
+        run: uv --native-tls run --all-extras ruff check src tests
+
+      - name: Test
+        env:
+          PYTHONPATH: src
+          QT_QPA_PLATFORM: offscreen
+        run: uv --native-tls run --all-extras python -m pytest
+
+      - name: Build wheel
+        run: uv --native-tls build --wheel
+
+      - name: Upload wheel
+        uses: actions/upload-artifact@v4
+        with:
+          name: modbus-live-scan-wheel
+          path: dist/*.whl
+
+  windows-onefile:
+    name: Windows One-File Executable
+    runs-on: windows-latest
+    needs: quality
+    if: github.event_name != 'pull_request'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv --native-tls sync --all-extras
+
+      - name: Build wheel
+        run: uv --native-tls build --wheel
+
+      - name: Build one-file executable
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build_onefile.ps1
+
+      - name: Create release artifacts
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\create_release_artifacts.ps1 -Version ci
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: modbus-live-scan-windows-ci
+          path: |
+            dist/modbus-live-scan-ci-windows-x64.exe
+            dist/*.whl
+            dist/SHA256SUMS.txt

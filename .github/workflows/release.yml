@@ -1,0 +1,84 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, for example v0.1.0
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build And Publish Release
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set release tag
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $tag = "${{ inputs.tag }}"
+          }
+          if (-not ($tag -match '^v\d+\.\d+\.\d+')) {
+            throw "Release tag must look like v0.1.0: $tag"
+          }
+          "RELEASE_TAG=$tag" | Out-File -Append -FilePath $env:GITHUB_ENV
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv --native-tls sync --all-extras
+
+      - name: Run release verification
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\pre_commit_checks.ps1
+
+      - name: Create release artifacts
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\create_release_artifacts.ps1 -Version $env:RELEASE_TAG
+
+      - name: Select release notes
+        shell: pwsh
+        run: |
+          $notes = "docs/release/$env:RELEASE_TAG.md"
+          if (-not (Test-Path -LiteralPath $notes)) {
+            $notes = "docs/release/release-notes-template.md"
+          }
+          "RELEASE_NOTES=$notes" | Out-File -Append -FilePath $env:GITHUB_ENV
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: modbus-live-scan-${{ env.RELEASE_TAG }}-windows
+          path: |
+            dist/modbus-live-scan-${{ env.RELEASE_TAG }}-windows-x64.exe
+            dist/*.whl
+            dist/SHA256SUMS.txt
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          body_path: ${{ env.RELEASE_NOTES }}
+          files: |
+            dist/modbus-live-scan-${{ env.RELEASE_TAG }}-windows-x64.exe
+            dist/*.whl
+            dist/SHA256SUMS.txt

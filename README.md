@@ -75,6 +75,19 @@ git config core.hooksPath .githooks
 
 The hook runs lint, tests, wheel build, one-file build, and smoke verification.
 
+## Release Build
+
+Create a local release candidate with a versioned Windows executable and
+SHA256 checksums:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\pre_commit_checks.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\create_release_artifacts.ps1 -Version v0.1.0
+```
+
+Tagging `v*.*.*` publishes a GitHub prerelease through the Release workflow.
+See [Release Process](docs/release/release-process.md).
+
 ## Design Documents
 
 - [DESIGN.md](DESIGN.md)
