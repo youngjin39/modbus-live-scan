@@ -32,7 +32,7 @@ jobs:
         env:
           PYTHONPATH: src
           QT_QPA_PLATFORM: offscreen
-        run: uv --native-tls run --all-extras ruff check src tests
+        run: uv --native-tls run --all-extras python -m ruff check src tests
 
       - name: Test
         env:
@@ -75,7 +75,7 @@ jobs:
         run: uv --native-tls build --wheel
 
       - name: Build one-file executable
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build_onefile.ps1
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build_onefile.ps1 -StrictSmoke
 
       - name: Create release artifacts
         run: powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\create_release_artifacts.ps1 -Version ci

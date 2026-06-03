@@ -31,13 +31,20 @@ if ([string]::IsNullOrWhiteSpace($safeVersion)) {
 $releaseExe = Join-Path $dist "modbus-live-scan-$safeVersion-windows-x64.exe"
 Copy-Item -LiteralPath $sourceExe -Destination $releaseExe -Force
 
+$pyproject = Get-Content -LiteralPath (Join-Path $root "pyproject.toml") -Raw
+$projectVersionMatch = [regex]::Match($pyproject, '(?m)^version\s*=\s*"([^"]+)"')
+if (-not $projectVersionMatch.Success) {
+    throw "Could not read project version from pyproject.toml"
+}
+$projectVersion = $projectVersionMatch.Groups[1].Value
+
 $artifactFiles = @($releaseExe)
-$artifactFiles += Get-ChildItem -LiteralPath $dist -Filter "*.whl" -File | ForEach-Object {
+$artifactFiles += Get-ChildItem -LiteralPath $dist -Filter "modbus_live_scan-$projectVersion-*.whl" -File | ForEach-Object {
     $_.FullName
 }
 
 if ($artifactFiles.Count -lt 2) {
-    throw "Expected at least one wheel alongside the Windows executable in $dist"
+    throw "Expected a modbus_live_scan-$projectVersion wheel alongside the Windows executable in $dist"
 }
 
 $checksumPath = Join-Path $dist "SHA256SUMS.txt"

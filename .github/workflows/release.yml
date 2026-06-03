@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag, for example v0.1.0
+        description: Release tag, for example v0.1.1
         required: true
         type: string
 
@@ -30,7 +30,7 @@ jobs:
             $tag = "${{ inputs.tag }}"
           }
           if (-not ($tag -match '^v\d+\.\d+\.\d+')) {
-            throw "Release tag must look like v0.1.0: $tag"
+            throw "Release tag must look like v0.1.1: $tag"
           }
           "RELEASE_TAG=$tag" | Out-File -Append -FilePath $env:GITHUB_ENV
 
@@ -48,7 +48,7 @@ jobs:
         run: uv --native-tls sync --all-extras
 
       - name: Run release verification
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\pre_commit_checks.ps1
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\pre_commit_checks.ps1 -StrictOneFileSmoke
 
       - name: Create release artifacts
         run: powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\create_release_artifacts.ps1 -Version $env:RELEASE_TAG

@@ -1,5 +1,6 @@
 param(
-    [switch]$SkipOneFile
+    [switch]$SkipOneFile,
+    [switch]$StrictOneFileSmoke
 )
 
 $ErrorActionPreference = "Stop"
@@ -7,21 +8,43 @@ $ErrorActionPreference = "Stop"
 $root = Resolve-Path (Join-Path $PSScriptRoot "..")
 Set-Location $root
 
+function Invoke-CheckedNative {
+    param(
+        [string]$Name,
+        [scriptblock]$Command
+    )
+
+    & $Command
+    if ($LASTEXITCODE -ne 0) {
+        throw "$Name failed with exit code $LASTEXITCODE"
+    }
+}
+
 $env:QT_QPA_PLATFORM = "offscreen"
 $env:PYTHONPATH = "src"
 
 Write-Host "[pre-commit] ruff"
-uv --native-tls run --all-extras ruff check src tests
+Invoke-CheckedNative "ruff" {
+    uv --native-tls run --all-extras python -m ruff check src tests
+}
 
 Write-Host "[pre-commit] pytest"
-uv --native-tls run --all-extras python -m pytest
+Invoke-CheckedNative "pytest" {
+    uv --native-tls run --all-extras python -m pytest
+}
 
 Write-Host "[pre-commit] wheel"
-uv --native-tls build --wheel
+Invoke-CheckedNative "wheel build" {
+    uv --native-tls build --wheel
+}
 
 if (-not $SkipOneFile) {
     Write-Host "[pre-commit] one-file exe"
-    & (Join-Path $PSScriptRoot "build_onefile.ps1")
+    $oneFileArgs = @()
+    if ($StrictOneFileSmoke) {
+        $oneFileArgs += "-StrictSmoke"
+    }
+    & (Join-Path $PSScriptRoot "build_onefile.ps1") @oneFileArgs
 }
 
 Write-Host "[pre-commit] ok"

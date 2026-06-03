@@ -10,7 +10,7 @@ from modbus_live_scan.protocol import (
 
 
 def test_package_version_matches_initial_app_version():
-    assert __version__ == "0.1.0"
+    assert __version__ == "0.1.1"
 
 
 def test_modbus_rtu_address_constants_match_observer_scope():

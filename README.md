@@ -82,7 +82,7 @@ SHA256 checksums:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\pre_commit_checks.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\create_release_artifacts.ps1 -Version v0.1.0
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\create_release_artifacts.ps1 -Version v0.1.1
 ```
 
 Tagging `v*.*.*` publishes a GitHub prerelease through the Release workflow.

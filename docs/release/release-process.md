@@ -21,6 +21,10 @@ RS-485 hardware validation record is attached.
 - The release workflow reruns the full pre-commit verification, builds the
   one-file executable, creates a versioned Windows artifact, writes
   `SHA256SUMS.txt`, and uploads all release files to GitHub Releases.
+- Release scripts fail immediately when a native tool exits non-zero.
+- Local pre-commit builds the executable and falls back to Python packaging
+  smoke only when the local Windows policy blocks starting unsigned exe files.
+- CI and release workflows use strict one-file smoke verification.
 - Releases are marked as prerelease until the checklist below includes real
   hardware evidence.
 
@@ -28,20 +32,20 @@ RS-485 hardware validation record is attached.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\pre_commit_checks.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\create_release_artifacts.ps1 -Version v0.1.0
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\create_release_artifacts.ps1 -Version v0.1.1
 ```
 
 Expected artifacts:
 
-- `dist\modbus-live-scan-v0.1.0-windows-x64.exe`
-- `dist\modbus_live_scan-0.1.0-py3-none-any.whl`
+- `dist\modbus-live-scan-v0.1.1-windows-x64.exe`
+- `dist\modbus_live_scan-0.1.1-py3-none-any.whl`
 - `dist\SHA256SUMS.txt`
 
 ## Tag Release
 
 ```powershell
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.1.1
+git push origin v0.1.1
 ```
 
 The `Release` workflow publishes the GitHub release from the tag.
