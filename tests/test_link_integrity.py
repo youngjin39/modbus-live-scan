@@ -8,10 +8,10 @@ def test_all_links_resolve():
     if Path("applications").exists():
         md_files += list(Path("applications").rglob("*.md"))
 
-    pattern = re.compile(r'\[.*?\]\(([^)]+)\)')
+    pattern = re.compile(r"\[.*?\]\(([^)]+)\)")
     broken = []
     for md in md_files:
-        content = md.read_text()
+        content = md.read_text(encoding="utf-8")
         for match in pattern.finditer(content):
             link = match.group(1).split("#")[0].strip()
             if not link:

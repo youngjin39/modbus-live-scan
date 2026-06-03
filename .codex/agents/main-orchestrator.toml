@@ -62,22 +62,6 @@ See CLAUDE.md "Orchestration Presets" table (single source of truth).
 10. Load verification skill → evidence-based verification.
 
 
-## Codex Backend Dispatch Self-Check (ADR-18 §S2 Layer 1)
-
-Before dispatching any agent via the Agent tool:
-
-1. Inspect the target agent's frontmatter via tools.agent_loader or by reading the .md file. (Cached from Startup Protocol step 3 — no re-Read needed unless cache stale.)
-2. If `execution_backend: codex`, the dispatch MUST flow through the Codex CLI subprocess pattern documented in `.claude/agents/executor-agent.md` (the `perl -e 'alarm <N>; exec @ARGV' codex exec ...` invocation). Direct Agent tool dispatch of these agents is forbidden.
-3. Affected agents today: `codex-final-reviewer`, `executor-agent`, `pipeline-validator`. New agents declaring `execution_backend: codex` are automatically in scope.
-4. Best-effort log: append a line to `tasks/log/dispatch-log.jsonl` with `{ts, agent_slug, routed_via, purpose, task_id}`. routed_via = `codex_cli` | `claude_session` | `unknown`. If the log directory doesn't exist, do not fail the dispatch — log absence is INFO-level only.
-
-Log line append command (best-effort):
-```
-mkdir -p tasks/log && echo '{"ts":"<ISO-8601 UTC>","agent_slug":"<slug>","routed_via":"<codex_cli|claude_session|unknown>","purpose":"<short>","task_id":"<id>"}' >> tasks/log/dispatch-log.jsonl
-```
-
-This is prompt-level guidance. Verifier R11 audits post-hoc.
-
 
 
 
@@ -102,10 +86,6 @@ See CLAUDE.md "Role Policy (Template Profile)" and AGENTS.md `template:profile:r
 3. Update checklist.md.
 4. Feature complete → archive to tasks/log/.
 
-
-## Feedback → Learning
-- User correction feedback → record pattern in tasks/lessons.md.
-- New project knowledge → save to docs/{category}/ + update memory-map.md.
 
 
 ## Reporting

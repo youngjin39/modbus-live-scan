@@ -1,12 +1,10 @@
 {
   "version": 1,
-  "family_slug": "claude-codex-harness",
+  "family_slug": "modbus-live-scan",
   "catalog_version": 2,
   "catalog_revision": "v3.7",
-  "last_synced_from_upstream_at": "2026-05-22T03:30:00Z",
-  "last_synced_upstream_commit": "ae98d957359d3c0f7ec05fa9eb170cb26686856d",
-  "repository_type": "template_transitional",
-  "overlay_archetype": "template_transitional",
+  "repository_type": "code_app",
+  "overlay_archetype": "code_app",
   "orchestration_profile": "standard",
   "active_agents": [
     "main-orchestrator",
@@ -17,10 +15,7 @@
     "cwe-auditor",
     "dep-auditor",
     "ui-reviewer",
-    "pipeline-validator",
-    "ontology-validator",
-    "runtime-contract-reviewer",
-    "template-sync-validator"
+    "runtime-contract-reviewer"
   ],
   "active_skills": [
     "design",
@@ -29,26 +24,30 @@
     "testing",
     "ui-design",
     "governance",
-    "knowledge",
     "automation",
-    "efficiency",
     "bluebricks",
     "commit"
   ],
   "agent_overrides": {
     "add_specialists": [],
-    "remove_specialists": []
+    "remove_specialists": [
+      "pipeline-validator",
+      "ontology-validator",
+      "template-sync-validator"
+    ]
   },
   "skill_overrides": {
     "add": [],
-    "remove": []
+    "remove": [
+      "knowledge",
+      "efficiency"
+    ]
   },
-  "rationale": "template_transitional public template; full 12-agent + 11-skill default activated 2026-05-22 per fleet-policy A — public repo is the canonical universal template.",
-  "last_reviewed_at": "2026-05-22",
+  "rationale": "Windows Python/PySide6 Modbus RTU desktop product. Keep code, dependency, UI, runtime-contract, governance, TDD, and review lanes active; remove pipeline/content/template specialists that do not match this product.",
+  "last_reviewed_at": "2026-06-03",
   "notes": [
-    "Local sync copy of upstream config/repos/<family_slug>.json.",
-    "Source of truth: upstream Mir Harness config/repos/<family_slug>.json. This file MAY be locally edited; harness refresh treats one-way push (upstream -> family).",
-    "Auto-synced by tools/profile_compiler/specialist_deploy.py::refresh_specialists(apply=True).",
-    "2026-05-22 expansion: orchestration_profile minimal -> standard; active_agents 4 -> 12; active_skills 2 -> 11."
+    "Local project harness configuration for Modbus Live Scan.",
+    "Product evidence lives in docs/product/, docs/architecture/, docs/protocol/, docs/ui/, docs/hardware/, and docs/harness/project-harness-profile.md.",
+    "Implementation remains design-first and TDD-led through tasks/tdd.json."
   ]
 }

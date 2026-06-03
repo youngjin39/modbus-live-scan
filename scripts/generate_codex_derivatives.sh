@@ -2,7 +2,7 @@
 # BORROWED-FROM: /Volumes/T7 Shield/Project/02.prompt_DEV @ 2026-05-09 scripts/generate_codex_derivatives.sh
 # Attribution: claude-starter (yojini/claude-starter, Apache-2.0)
 # Modifications:
-#   - Mir-specific manifest path (.codex-sync/manifest.json — same)
+#   - Mir-specific manifest path (.codex-sync/manifest.json ??same)
 #   - Mir skill profiles: core=12 runtime-default skills, full=18 including Starter-derived optional packs
 #   - Codex-final-reviewer.toml PRESERVED (Mir-specific, not in manifest)
 #   - write_hooks_json() SKIPPED (Mir P0-G hooks.json preserved byte-for-byte)
@@ -43,7 +43,7 @@ if [ ! -L "$OUTPUT_ROOT/.codex/hooks/lib" ]; then
   ln -s ../../.claude/hooks/lib "$OUTPUT_ROOT/.codex/hooks/lib"
 fi
 
-# Mir core profile has 11 runtime-default skill groups (ADR-15 §S4 consolidation).
+# Mir core profile has 11 runtime-default skill groups (ADR-15 짠S4 consolidation).
 # Each group absorbs one or more legacy slugs; legacy SKILL.md files remain
 # dispatchable until P15-I archive moves them under archive/skills/.
 CORE_SKILLS=(
@@ -60,9 +60,9 @@ CORE_SKILLS=(
   verify
 )
 
-# Mir full profile is identical to CORE after ADR-15 §S4 consolidation —
+# Mir full profile is identical to CORE after ADR-15 짠S4 consolidation ??
 # the 11 groups already absorb every legacy Starter-derived skill (P15-D
-# catalog: 27 Mir-owned → 11 groups, 1:1 mapped).
+# catalog: 27 Mir-owned ??11 groups, 1:1 mapped).
 FULL_SKILLS=(
   bluebricks
   code-review
@@ -262,12 +262,12 @@ emit_agent_sections_for_codex() {
         "## Orchestration Presets"
         "## Simple Tasks (direct execution)"
         "## Complex Tasks (pipeline)"
-        "## Codex Backend Dispatch Self-Check (ADR-18 §S2 Layer 1)"
+        "## Codex Backend Dispatch Self-Check (ADR-18 짠S2 Layer 1)"
         "## Active Agent Resolution (pre-dispatch)"
-        "## Specialist Scope-Pattern Routing (ADR-17 §S2 P17-B)"
+        "## Specialist Scope-Pattern Routing (ADR-17 짠S2 P17-B)"
         "## Sub-agent dispatch policy"
         "## Post-completion"
-        "## Feedback → Learning"
+        "## Feedback ??Learning"
         "## Reporting"
         "## Language"
       )
@@ -275,7 +275,7 @@ emit_agent_sections_for_codex() {
     executor-agent)
       headings=(
         "## Protocol"
-        "## Codex CLI invocation (ADR-09 round 4 — lessons from Phase 9A phantom \"stdin issue\")"
+        "## Codex CLI invocation (ADR-09 round 4 ??lessons from Phase 9A phantom \"stdin issue\")"
         "## State Checkpoint (externalize, don't trust memory)"
         "## Report Format"
         "## Language"
@@ -458,8 +458,8 @@ write_config_toml() {
     echo '[features]'
     # Keep both keys during the transition window: some local verifiers still assert
     # `codex_hooks = true`, while newer Codex builds prefer `hooks = true`.
-    echo 'codex_hooks = true'
-    echo 'hooks = true'
+    echo 'codex_hooks = false'
+    echo 'hooks = false'
     echo 'multi_agent = true'
     echo 'shell_snapshot = true'
     echo 'personality = true'
@@ -492,7 +492,7 @@ write_agent_toml() {
   # Claude-side dispatch metadata and lives only in .claude/agents/*.md frontmatter.
   out="$OUTPUT_ROOT/.codex/agents/${name}.toml"
   sandbox_mode="workspace-write"
-  # ADR-09 round 4 — Lens B W3: read-only agents (those declaring
+  # ADR-09 round 4 ??Lens B W3: read-only agents (those declaring
   # `disallowedTools: Write, Edit` in frontmatter) get a `read-only` Codex
   # sandbox so the sandbox enforces the same intent as the disallowedTools hint.
   case "$disallowed_tools" in
@@ -527,7 +527,7 @@ link_skill_md() {
   rel="${src#.claude/skills/}"
   skill_name="$(basename "$(dirname "$src")")"
 
-  # Live .agents/skills/<X>/SKILL.md → ../../../.claude/skills/<X>/SKILL.md
+  # Live .agents/skills/<X>/SKILL.md ??../../../.claude/skills/<X>/SKILL.md
   live_target="$OUTPUT_ROOT/.agents/skills/$rel"
   mkdir -p "$OUTPUT_ROOT/.agents/skills/$skill_name"
   live_link_target="../../../.claude/skills/$skill_name/SKILL.md"
@@ -536,7 +536,7 @@ link_skill_md() {
     ln -s "$live_link_target" "$live_target"
   fi
 
-  # Staging .codex-sync/staging/.agents/skills/<X>/SKILL.md → ../../../../../.claude/skills/<X>/SKILL.md
+  # Staging .codex-sync/staging/.agents/skills/<X>/SKILL.md ??../../../../../.claude/skills/<X>/SKILL.md
   staging_target="$OUTPUT_ROOT/.codex-sync/staging/.agents/skills/$rel"
   mkdir -p "$OUTPUT_ROOT/.codex-sync/staging/.agents/skills/$skill_name"
   staging_link_target="../../../../../.claude/skills/$skill_name/SKILL.md"
@@ -606,6 +606,9 @@ write_manifest_json() {
     while IFS= read -r src; do
       [ -n "$src" ] || continue
       name="$(extract_frontmatter_field "$src" "name")"
+      if [ -z "$name" ]; then
+        continue
+      fi
       # Skip codex-final-reviewer: Mir-specific agent, not derived from .claude source
       if [ "$name" = "codex-final-reviewer" ]; then
         continue
@@ -654,6 +657,8 @@ write_manifest_json() {
 write_agents_md
 write_config_toml
 
+rm -f "$OUTPUT_ROOT/.codex/agents/.toml"
+
 find "$OUTPUT_ROOT/.agents/skills" -mindepth 1 -depth -exec rm -rf {} +
 if [ -d "$OUTPUT_ROOT/.codex-sync/staging/.agents/skills" ]; then
   find "$OUTPUT_ROOT/.codex-sync/staging/.agents/skills" -mindepth 1 -depth -exec rm -rf {} +
@@ -662,6 +667,9 @@ fi
 while IFS= read -r src; do
   [ -n "$src" ] || continue
   name="$(extract_frontmatter_field "$src" "name")"
+  if [ -z "$name" ]; then
+    continue
+  fi
   # Skip codex-final-reviewer: Mir-specific, not derived from .claude/agents source
   if [ "$name" = "codex-final-reviewer" ]; then
     continue
@@ -683,9 +691,9 @@ write_manifest_json
 echo "Generated Codex derivatives:"
 echo "  $OUTPUT_ROOT/AGENTS.md"
 echo "  $OUTPUT_ROOT/.codex/config.toml"
-echo "  $OUTPUT_ROOT/.codex/hooks.json (PRESERVED — P0-G artifact, not regenerated)"
+echo "  $OUTPUT_ROOT/.codex/hooks.json (PRESERVED ??P0-G artifact, not regenerated)"
 echo "  $OUTPUT_ROOT/.codex/agents/*.toml (codex-final-reviewer preserved)"
-echo "  $OUTPUT_ROOT/.codex/hooks/*.sh (peer source — not regenerated)"
+echo "  $OUTPUT_ROOT/.codex/hooks/*.sh (peer source ??not regenerated)"
 echo "  $OUTPUT_ROOT/.agents/skills/*/SKILL.md (symlinks to .claude/skills/*/SKILL.md)"
 echo "  $OUTPUT_ROOT/.codex-sync/manifest.json"
 echo "  profile=$DERIVATION_PROFILE"

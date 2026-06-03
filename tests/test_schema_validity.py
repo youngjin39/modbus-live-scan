@@ -1,4 +1,4 @@
-"""Test that all JSON Schema files in docs/templates/_schema/ self-validate (Draft 2020-12)."""
+"""Test that all JSON Schema files in docs/templates/_schema/ self-validate."""
 import json
 from pathlib import Path
 
@@ -10,12 +10,12 @@ jsonschema = pytest.importorskip("jsonschema")
 def test_all_schemas_self_validate():
     schema_dir = Path("docs/templates/_schema")
     if not schema_dir.exists():
-        return  # No schemas present yet — pass until baseline is established
+        return
     schema_files = list(schema_dir.glob("*.schema.json"))
     assert schema_files, f"No *.schema.json files found in {schema_dir}"
     for schema_file in schema_files:
-        schema = json.load(open(schema_file))
-        # Validate schema structure against Draft 2020-12 meta-schema
+        with open(schema_file, encoding="utf-8") as schema_handle:
+            schema = json.load(schema_handle)
         jsonschema.Draft202012Validator.check_schema(schema)
 
 

@@ -1,14 +1,25 @@
 # Plan
 
-The current phase summary, in compact form. The session-start hook reads
-this file on every launch — keep it short.
+The session-start hook reads this file on every launch. Keep it short.
 
-## Conventions
+## P0 - bootstrap
 
-- One section per phase (`## <phase id> — <one-line goal>`).
-- Each phase ends with a one-line `Step <id>: DONE | finished=YYYY-MM-DD | artifacts=[...]` summary or `IN_PROGRESS | started=...` for the active phase.
-- Old phases get archived to `tasks/log/` once the next two phases are done.
+Step P0: DONE | finished=2026-06-03 | scope=initial template install and project registry. Ran `setup.sh`, added `modbus-live-scan` family config, and prepared `.mir/repo-profile.toml`.
 
-## P0 — bootstrap
+## P1 - structured product design
 
-Step P0: IN_PROGRESS | started=YYYY-MM-DD | scope=initial template install. Run `./setup.sh`, verify the hooks fire on a sample edit, write the first real plan entry.
+Step P1: DONE | finished=2026-06-03 | scope=structured product direction and product-specific harness profile. Recorded product direction, MVP roadmap, implementation structure, JSONL schemas, SQLite schema plan, RX-only wiring guide, project harness profile, and Modbus Live Scan role policy.
+
+## P2 - implementation planning
+
+Step P2: DONE | finished=2026-06-03 | scope=convert project metadata, create TDD ledger entries, scaffold protocol-core package, complete design/phase/TDD planning, and implement first verified Modbus RTU protocol slice. Project metadata, package scaffold, Modbus RTU constants, RX-only safety contract, CRC-16/A001 helper, `DESIGN.md`, phase/TDD matrix, completion record, development start plan, and handoff are prepared.
+
+## P3 - development execution
+
+Step P3: DONE | finished=2026-06-03 | scope=P3 Project Storage And Export. SQLite migrations, session/frame repositories, map/annotation/settings repositories, CSV map export, and JSONL event exports are implemented and verified.
+
+Step P4: DONE | finished=2026-06-03 | scope=P4 Replay Workspace UI. App shell/project flow, replay source integration, slave/map table models, cell-detail/format/bit-label models, and replay-safe diagnostics/export actions are implemented and verified without serial hardware.
+
+Step P5: DONE | finished=2026-06-03 | scope=P5 Live Serial Capture. Serial profile validation/COM discovery, RX worker thread, fake-live capture orchestration, live capture counters, timeout flush, and UI-ready live diagnostics are implemented and verified without serial writes.
+
+Step P6: DONE | finished=2026-06-03 | scope=P6 Field Hardening And Packaging. Long capture guardrails, session browser/replay inspection, UI accessibility polish, wheel build fix, PyInstaller Windows bundle config, GUI entrypoint startup, and repeatable packaged smoke workflow are implemented and verified without live serial hardware.

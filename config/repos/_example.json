@@ -43,8 +43,7 @@
     ]
   },
   "notes": [
-    "Copy this file and rename for your repo, edit slug + display_name + registry_path.",
-    "This example ships with all 12 catalog agents and 11 catalog skills active by default (matches the template-wide policy). Trim the lists below if a specific repo does not need a specialist or skill — empty 'skill_overrides.add' / 'agent_overrides.add_specialists' mean no additions beyond active_*."
+    "Copy this file and rename for your repo, edit slug + display_name + registry_path."
   ],
   "active_agents": [
     "main-orchestrator",

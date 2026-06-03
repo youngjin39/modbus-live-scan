@@ -13,14 +13,6 @@
       "notes": "Main Codex instructions"
     },
     {
-      "source": ".claude/agents/README.md",
-      "targets": [".codex/agents/.toml"],
-      "change_scope": "content",
-      "sync_policy": "regenerate",
-      "owner": "project-maintainer",
-      "notes": "Generated custom agent"
-    },
-    {
       "source": ".claude/agents/cwe-auditor.md",
       "targets": [".codex/agents/cwe-auditor.toml"],
       "change_scope": "content",

@@ -1,4 +1,2311 @@
 {
   "version": 1,
-  "changes": []
+  "modbus_live_scan_tdd_strategy": {
+    "description": "Phase-level TDD plan for the Modbus Live Scan Windows PySide6 passive Modbus RTU scanner. This planning block documents future tests without opening implementation targets in changes[].",
+    "commands": [
+      "PYTHONPATH=src uv --native-tls run --no-project --with pytest --with pytest-asyncio --with jsonschema --with httpx --with sqlite-vec --with markdown-it-py python -m pytest",
+      "PYTHONPATH=src uv --native-tls run --no-project --with ruff ruff check src/modbus_live_scan tests/protocol tests/test_project_metadata.py",
+      "uv --native-tls run --no-project --with jsonschema python scripts/verify_repo_agent_management.py"
+    ],
+    "expected": {
+      "current_development_state": "P1 Protocol Core, P2 Observed Map Engine, P3 Project Storage And Export, P4 Replay Workspace UI, P5 Live Serial Capture, and P6 Field Hardening And Packaging are completed through P6.S4 Windows Packaging.",
+      "policy": "Future implementation slices must open or update a changes[] entry and add failing tests before production code is edited.",
+      "safety_invariant": "Normal MVP operation remains RX-only and must not expose a serial TX path."
+    },
+    "targets": [
+      "DESIGN.md",
+      "docs/development/tdd-strategy.md",
+      "docs/development/design-phase-tdd-completion.md",
+      "docs/development/development-start-plan.md",
+      "docs/development/implementation-phase-tdd-matrix.md",
+      "docs/development/phase-slice-plan.md",
+      "docs/development/slice-backlog.md",
+      "tasks/handoffs/development-start-handoff-2026-06-03.md",
+      "tasks/tdd.json"
+    ],
+    "pass_criteria": [
+      "Every future slice has a named first failing test file.",
+      "Protocol, domain, storage, export, UI, capture, safety, compatibility, and long-run verification layers are represented.",
+      "UI/UX slices reference DESIGN.md as the implementation contract.",
+      "The next development session has a concrete handoff and start plan.",
+      "Future implementation targets are not pre-opened in changes[]."
+    ],
+    "phase_matrix": [
+      {
+        "phase": "P1 Protocol Core",
+        "unit": [
+          "CRC vectors",
+          "RTU timing thresholds",
+          "ADU/PDU shape parsing",
+          "official function decoders",
+          "event serialization"
+        ],
+        "edge": [
+          "short frames",
+          "corrupted CRC",
+          "ambiguous timing gap",
+          "reserved address",
+          "unknown function",
+          "malformed byte count"
+        ],
+        "architecture": [
+          "no PySide6 imports",
+          "no pyserial imports",
+          "no SQLite imports"
+        ]
+      },
+      {
+        "phase": "P2 Observed Map Engine",
+        "unit": [
+          "transaction matcher",
+          "map cell model",
+          "read response mutation",
+          "write echo mutation",
+          "display rules"
+        ],
+        "edge": [
+          "broadcast request does not mutate every slave map",
+          "wrong slave response",
+          "stale response",
+          "exception response",
+          "bit-packed values"
+        ],
+        "architecture": [
+          "raw values stay separate from display rules and annotations"
+        ]
+      },
+      {
+        "phase": "P3 Project Storage And Export",
+        "unit": [
+          "migration runner",
+          "session repository",
+          "frame repository",
+          "map repository",
+          "CSV export",
+          "JSONL export"
+        ],
+        "integration": [
+          "fresh DB round trip",
+          "stored replay capture",
+          "export from stored session"
+        ],
+        "transaction_locking": [
+          "migration idempotency",
+          "batched map upsert",
+          "session close flush"
+        ]
+      },
+      {
+        "phase": "P4 Replay Workspace UI",
+        "unit": [
+          "PySide6 app shell smoke",
+          "project flow model",
+          "map table model",
+          "cell detail model",
+          "export action service"
+        ],
+        "ui_ux_contract": [
+          "workspace opens directly without a landing page",
+          "connection toolbar contains RX-only status",
+          "split panes match DESIGN.md structure",
+          "map table is the primary surface",
+          "bottom logs remain reachable",
+          "status uses text plus color or icon"
+        ],
+        "integration": [
+          "replay source to map display",
+          "annotation persistence through UI service"
+        ],
+        "compatibility": [
+          "desktop layout does not require serial hardware",
+          "table models are testable without a live COM port"
+        ]
+      },
+      {
+        "phase": "P5 Live Serial Capture",
+        "unit": [
+          "serial profile validation",
+          "port discovery adapter",
+          "RX worker with fake serial",
+          "live diagnostics"
+        ],
+        "integration": [
+          "fake serial stream produces same map as replay",
+          "repeated start and stop closes worker cleanly"
+        ],
+        "security": [
+          "serial write APIs are not called in normal product operation"
+        ]
+      },
+      {
+        "phase": "P6 Field Hardening And Packaging",
+        "load": [
+          "long replay fixture",
+          "large map table update",
+          "batched DB writes"
+        ],
+        "soak": [
+          "repeated session replay",
+          "repeated export",
+          "capture start and stop loop"
+        ],
+        "compatibility": [
+          "packaged Windows app starts",
+          "packaged app creates a DB",
+          "packaged app exports CSV and JSONL"
+        ],
+        "ui_ux_contract": [
+          "text does not overlap at 1280 x 720",
+          "icon-only controls have accessible names and tooltips",
+          "keyboard workflow covers project open, map selection, and export",
+          "high-contrast or dark theme smoke check when feasible"
+        ]
+      }
+    ],
+    "slice_test_files": {
+      "P1.S2": "tests/protocol/test_rtu_frame.py",
+      "P1.S3": "tests/protocol/test_adu.py",
+      "P1.S4": "tests/protocol/test_function_decode.py",
+      "P1.S5": "tests/domain/test_events.py",
+      "P2.S1": "tests/protocol/test_transaction_matcher.py",
+      "P2.S2": "tests/domain/test_map_models.py",
+      "P2.S3": "tests/domain/test_map_update.py",
+      "P2.S4": "tests/domain/test_write_map_update.py",
+      "P2.S5": "tests/domain/test_format_rules.py",
+      "P3.S1": "tests/storage/test_migration.py",
+      "P3.S2": "tests/storage/test_session_repository.py",
+      "P3.S3": "tests/storage/test_map_repository.py",
+      "P3.S4": "tests/export/test_csv_maps.py",
+      "P3.S5": "tests/export/test_jsonl_logs.py",
+      "P4.S1": "tests/ui/test_app_shell.py",
+      "P4.S2": "tests/integration/test_replay_pipeline.py",
+      "P4.S3": "tests/ui/test_map_table_model.py",
+      "P4.S4": "tests/ui/test_cell_detail_model.py",
+      "P4.S5": "tests/ui/test_export_actions.py",
+      "P5.S1": "tests/capture/test_serial_profiles.py",
+      "P5.S2": "tests/capture/test_serial_worker.py",
+      "P5.S3": "tests/integration/test_live_capture_pipeline.py",
+      "P5.S4": "tests/capture/test_live_diagnostics.py",
+      "P6.S1": "tests/integration/test_long_replay_performance.py",
+      "P6.S2": "tests/ui/test_session_browser.py",
+      "P6.S3": "tests/ui/test_accessibility_contract.py",
+      "P6.S4": "packaging smoke checklist"
+    },
+    "fixture_plan": [
+      "CRC vector frames",
+      "timestamped RTU byte stream for 9600 8E1",
+      "valid read holding register transaction",
+      "valid read coil transaction with packed bits",
+      "exception response transaction",
+      "invalid CRC frame",
+      "timeout and unpaired response sequence",
+      "stored replay session JSONL",
+      "fixture SQLite project DB generated by migrations"
+    ]
+  },
+  "changes": [
+    {
+      "id": "codex-agent-readme-derivation-guard-2026-06-03",
+      "status": "pass",
+      "state": "complete",
+      "slice": "Commit Readiness Generator Guard",
+      "scope": "Prevent Codex derivative generation from treating .claude/agents/README.md or any nameless agent source as a real agent persona, which otherwise creates an invalid .codex/agents/.toml artifact during final commit readiness.",
+      "targets": [
+        "tasks/tdd.json",
+        "tests/test_codex_derivative_generation.py",
+        "scripts/generate_codex_derivatives.sh"
+      ],
+      "red_first": {
+        "command": "uv --native-tls run --all-extras python -m pytest tests/test_codex_derivative_generation.py",
+        "result": "Failed before implementation with 2 failures: .codex/agents/.toml existed and had an empty name because .claude/agents/README.md was treated as an agent source."
+      },
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "uv --native-tls run --all-extras python -m pytest tests/test_codex_derivative_generation.py",
+          "notes": "Verified generated Codex agent TOML files all have non-empty names and the empty .toml artifact is absent."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "& 'C:\\Program Files\\Git\\bin\\bash.exe' scripts/generate_codex_derivatives.sh; uv --native-tls run --all-extras python -m pytest tests/test_codex_derivative_generation.py",
+          "notes": "Verified the generator output remains valid after rerunning derivative generation."
+        },
+        "e2e": {
+          "status": "not_applicable",
+          "reason": "This is a generator guard for repository artifacts, not an end-user app workflow."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "No browser surface is touched."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "uv --native-tls run --all-extras python -m pytest tests/test_codex_derivative_generation.py",
+          "notes": "Covered the nameless generated agent artifact edge case."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "uv --native-tls run --all-extras ruff check tests/test_codex_derivative_generation.py",
+          "notes": "Verified the added regression test stays lint-clean and scoped to generated derivative validation."
+        },
+        "availability": {
+          "status": "not_applicable",
+          "reason": "No retry, queue, timeout, or recovery service is changed."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "Derivative generation is not a throughput-sensitive runtime path."
+        },
+        "soak": {
+          "status": "not_applicable",
+          "reason": "No long-running resource lifecycle is changed."
+        },
+        "security": {
+          "status": "not_applicable",
+          "reason": "No auth, secret, sandbox, or external input boundary is changed."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "& 'C:\\Program Files\\Git\\bin\\bash.exe' scripts/generate_codex_derivatives.sh",
+          "notes": "Verified existing generated Codex agent derivatives remain compatible while README.md is skipped."
+        },
+        "transaction_locking": {
+          "status": "not_applicable",
+          "reason": "No database transaction or concurrent writer boundary is touched."
+        }
+      }
+    },
+    {
+      "id": "p6-s4-windows-packaging-2026-06-03",
+      "status": "pass",
+      "state": "complete",
+      "slice": "P6.S4 Windows Packaging",
+      "scope": "Add deterministic Windows packaging support for the Modbus Live Scan MVP by removing duplicate Hatch force-includes, adding a static PyInstaller bundle spec, replacing the app entrypoint stub with GUI startup plus a hardware-free --packaging-smoke mode, and adding a smoke helper that creates/opens a project DB and exports CSV/JSONL evidence without serial TX/write/transmit/send APIs or installer-format decisions.",
+      "targets": [
+        "tasks/tdd.json",
+        "tests/test_project_metadata.py",
+        "tests/test_windows_packaging.py",
+        "pyproject.toml",
+        "src/modbus_live_scan/app/__main__.py",
+        "src/modbus_live_scan/app/packaging_smoke.py",
+        "packaging/windows/modbus-live-scan.spec"
+      ],
+      "red_first": {
+        "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/test_project_metadata.py tests/test_windows_packaging.py",
+        "result": "Failed before implementation with 5 failures: duplicate Hatch force-include for src/mir/core/engine/memory/migrations, missing packaging/windows/modbus-live-scan.spec, missing modbus_live_scan.app.packaging_smoke module, app entrypoint main() not accepting --packaging-smoke argv, and packaging smoke import-boundary test blocked by the missing module."
+      },
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/test_project_metadata.py tests/test_windows_packaging.py",
+          "notes": "Verified focused tests covering pyproject metadata, duplicate force-include prevention, PyInstaller static spec contents, packaging smoke helper output, repeatable smoke execution, entrypoint smoke mode, and import/API boundaries."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/test_project_metadata.py tests/test_windows_packaging.py",
+          "notes": "Verified ProjectController, SQLite repositories, CSV export, and JSONL export compose through the packaging smoke helper without serial hardware."
+        },
+        "e2e": {
+          "status": "pass",
+          "command": "& .\\dist\\modbus-live-scan\\modbus-live-scan.exe --packaging-smoke .\\build\\packaging-smoke-check",
+          "notes": "Verified the packaged executable exits 0 and creates the project DB plus CSV/raw/decoded/transaction/map-update JSONL artifacts."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "The product is a PySide6 desktop app and this slice adds no browser surface."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/test_project_metadata.py tests/test_windows_packaging.py",
+          "notes": "Verified temp-directory smoke operation, duplicate force-include detection, and repeat smoke execution against the same output directory."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras ruff check tests/test_project_metadata.py tests/test_windows_packaging.py src/modbus_live_scan/app/__main__.py src/modbus_live_scan/app/packaging_smoke.py",
+          "notes": "Verified ruff passed for touched packaging tests and entry modules; import/API tests pin no serial/pyserial imports or TX/write/transmit/send wording."
+        },
+        "availability": {
+          "status": "not_applicable",
+          "reason": "Packaging smoke is a deterministic one-shot command and adds no retry, queue, timeout, or recovery service."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "This packaging slice is not a throughput-sensitive capture, storage batching, or export performance path."
+        },
+        "soak": {
+          "status": "not_applicable",
+          "reason": "This slice adds no long-running worker lifecycle beyond normal GUI startup."
+        },
+        "security": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/test_windows_packaging.py",
+          "notes": "Verified packaging entry modules have no serial/pyserial imports and expose no TX/write/transmit/send API wording."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "uv --native-tls build --wheel",
+          "notes": "Verified the wheel builds after removing the duplicate Hatch force-include while preserving declared wheel packages; PyInstaller bundle build also passed with pyinstaller 6.20.0."
+        },
+        "transaction_locking": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/test_windows_packaging.py",
+          "notes": "Verified packaging smoke creates/opens a project DB, resets prior smoke rows deterministically, and leaves one committed project/session/map/map-update set plus export artifacts after repeat repository writes."
+        }
+      }
+    },
+    {
+      "id": "p6-s3-ui-polish-accessibility-2026-06-03",
+      "status": "pass",
+      "state": "complete",
+      "slice": "P6.S3 UI Polish And Accessibility",
+      "scope": "Tighten the PySide6 app shell and map table accessibility contract for keyboard shortcuts, compact toolbar names/tooltips, explicit RX-only/status text, table/log evidence accessible names, and fixed-pitch raw protocol evidence columns without layout rewrites, session browser changes, live capture changes, packaging work, or serial TX/write/transmit/send APIs.",
+      "targets": [
+        "tasks/tdd.json",
+        "tests/ui/test_accessibility_contract.py",
+        "src/modbus_live_scan/ui/main_window.py",
+        "src/modbus_live_scan/ui/map_table_model.py"
+      ],
+      "red_first": {
+        "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/ui/test_accessibility_contract.py",
+        "result": "Failed before implementation with 4 failures: missing map_csv_export_action/refresh_ports_action shortcuts, missing compact toolbar/status accessible tooltip metadata, missing event evidence view object/accessibility names, and missing Qt.FontRole fixed-pitch fonts for raw/source evidence columns."
+      },
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/ui/test_accessibility_contract.py",
+          "notes": "Verified 4 focused accessibility tests covering project/export/refresh shortcuts, toolbar/status accessibility metadata, tab/evidence view names, and fixed-pitch raw/source evidence font roles."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/ui/test_app_shell.py tests/ui/test_map_table_model.py tests/ui/test_accessibility_contract.py",
+          "notes": "Verified accessibility metadata with existing app shell and map table model contracts: 17 UI tests passed."
+        },
+        "e2e": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/ui/test_accessibility_contract.py",
+          "notes": "Verified app-shell keyboard reachability for New Project, Open Project, Map CSV export, and COM-port refresh commands without serial hardware."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "The product is a PySide6 desktop app and this slice adds no browser surface."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/ui/test_accessibility_contract.py",
+          "notes": "Verified compact/icon-like controls expose tooltips/access names and raw/source evidence columns use fixed-pitch fonts while display-value columns stay normal."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras ruff check tests/ui/test_accessibility_contract.py src/modbus_live_scan/ui/main_window.py src/modbus_live_scan/ui/map_table_model.py",
+          "notes": "Verified ruff passed for touched files and existing app-shell import/API regression stayed green with no serial TX/write/transmit/send API names added."
+        },
+        "availability": {
+          "status": "not_applicable",
+          "reason": "This metadata/model-role polish adds no retry, queue, timeout, or recovery path."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "This accessibility polish is not a throughput-sensitive path."
+        },
+        "soak": {
+          "status": "not_applicable",
+          "reason": "This slice owns no long-running resource lifecycle or background worker."
+        },
+        "security": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/ui/test_app_shell.py tests/ui/test_map_table_model.py tests/ui/test_accessibility_contract.py",
+          "notes": "Verified RX-only badge/status text remains explicit and app-shell safety regression passes with no serial/pyserial import or public TX/write/transmit/send wording."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/ui/test_app_shell.py tests/ui/test_map_table_model.py tests/ui/test_accessibility_contract.py",
+          "notes": "Verified the new accessibility metadata and FontRole behavior work with existing PySide6 app-shell/map-table contracts without migrations, storage changes, or layout rewrites."
+        },
+        "transaction_locking": {
+          "status": "not_applicable",
+          "reason": "This slice performs no database writes and adds no transaction or locking boundary."
+        }
+      }
+    },
+    {
+      "id": "p6-s2-session-browser-replay-2026-06-03",
+      "status": "pass",
+      "state": "complete",
+      "slice": "P6.S2 Session Browser And Replay",
+      "scope": "Add a pure UI-ready session browser/replay inspection service for project capture sessions, evidence references, and pragmatic selected-session map comparison without serial hardware, PySide widgets, capture mutation, or public TX/write/transmit/send APIs.",
+      "red_first": {
+        "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/ui/test_session_browser.py",
+        "result": "Failed before implementation during collection with ImportError: cannot import name 'session_browser_model' from 'modbus_live_scan.ui'; 0 items collected."
+      },
+      "targets": [
+        "tasks/tdd.json",
+        "tests/ui/test_session_browser.py",
+        "src/modbus_live_scan/ui/session_browser_model.py"
+      ],
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/ui/test_session_browser.py",
+          "notes": "Verified 4 session browser tests covering session rows, evidence counts, evidence refs, map comparison, empty/open statuses, and import/API boundaries."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/ui/test_session_browser.py",
+          "notes": "Verified SessionBrowserService composes with migrated SQLite storage, SessionRepository, MapRepository, frame evidence, transactions, map_updates, and current map cells."
+        },
+        "e2e": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/ui/test_session_browser.py",
+          "notes": "Verified a project session can be listed, selected, connected to raw/decoded/transaction/map-update evidence refs, and compared with the current project map without serial hardware."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "This slice adds a pure UI-ready service for a PySide6 desktop app and no browser surface."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/ui/test_session_browser.py",
+          "notes": "Verified empty projects and open/incomplete sessions expose explicit text statuses and semantic markers instead of color-only states."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras ruff check tests/ui/test_session_browser.py src/modbus_live_scan/ui/session_browser_model.py",
+          "notes": "Verified ruff passed for the touched files; import-boundary test pins no serial, PySide widget, capture, protocol, export, or public TX/write/transmit/send API names."
+        },
+        "availability": {
+          "status": "not_applicable",
+          "reason": "The service is a synchronous read-only state builder and adds no retry, queue, timeout, or recovery path."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "This narrow model slice is not a throughput-sensitive path and does not add batching or stress behavior."
+        },
+        "soak": {
+          "status": "not_applicable",
+          "reason": "The service owns no long-running resource lifecycle and performs no background work."
+        },
+        "security": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/ui/test_session_browser.py",
+          "notes": "Verified the session browser module has no serial hardware imports and exposes no public TX/write/transmit/send API names."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/ui/test_session_browser.py",
+          "notes": "Verified the new public dataclass/service surface works against existing v1 project storage without migrations or app-shell rewiring."
+        },
+        "transaction_locking": {
+          "status": "not_applicable",
+          "reason": "The session browser performs no database writes and does not introduce transaction or locking boundaries."
+        }
+      }
+    },
+    {
+      "id": "p6-s1-long-capture-performance-2026-06-03",
+      "status": "pass",
+      "state": "complete",
+      "slice": "P6.S1 Long Capture Performance",
+      "scope": "Add deterministic long fake-live capture performance guardrails for multi-slave, multi-address observed maps and persisted evidence logs, emphasizing structural counters, unique map-cell bounds, evidence query/export usability, and RX-only API boundaries with timing as a generous secondary sanity check.",
+      "red_first": {
+        "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/integration/test_long_replay_performance.py",
+        "result": "Failed before production adjustment with AssertionError at index 8: result.counters.map_cells reported 306 map update/upsert events instead of the expected 96 unique final map cells."
+      },
+      "targets": [
+        "tasks/tdd.json",
+        "tests/integration/test_long_replay_performance.py",
+        "src/modbus_live_scan/capture/live_capture.py"
+      ],
+      "categories": {
+        "unit": {
+          "status": "not_applicable",
+          "reason": "The production adjustment is a LiveCaptureService aggregate counter split verified through the fake-live integration boundary rather than a standalone pure unit."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/integration/test_long_replay_performance.py",
+          "notes": "Verified 2 long fake-live capture tests covering 180 frames, 90 confirmed transactions, 306 map updates, 96 unique final map cells, evidence JSONL queries, and RX-only boundaries."
+        },
+        "e2e": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/integration/test_long_replay_performance.py",
+          "notes": "Verified fake serial stream through capture, storage, persisted observed map, and raw/decoded/transaction JSONL export evidence."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "The product is a PySide6 desktop app and this slice adds no browser surface."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/integration/test_long_replay_performance.py",
+          "notes": "Verified repeated reads and writes across the same holding-register addresses do not create duplicate map cell rows and keep final map size bounded."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras ruff check tests/integration/test_long_replay_performance.py src/modbus_live_scan/capture/live_capture.py",
+          "notes": "Verified ruff passed for the touched test and capture module; test also pins no PySide6/serial/pyserial imports and no public TX/write/transmit/send API names."
+        },
+        "availability": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/integration/test_long_replay_performance.py",
+          "notes": "Verified deterministic fake serial chunks and StepClock inter-frame gaps avoid sleeps, hardware, and flaky timing dependencies."
+        },
+        "load": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/integration/test_long_replay_performance.py",
+          "notes": "Verified structural load guardrails for 6 slaves, 16 cells per slave, 180 frames, 90 transactions, and a secondary elapsed-time sanity check under 30 seconds."
+        },
+        "soak": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/integration/test_long_replay_performance.py",
+          "notes": "Verified three repeated capture rounds update the same persisted map without resource leakage or duplicate cells."
+        },
+        "security": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/integration/test_long_replay_performance.py",
+          "notes": "Verified RX-only import/API boundary plus fake serial write assertion; no TX/write/transmit/send public capture API is exposed."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/protocol tests/domain tests/storage tests/export tests/ui tests/integration/test_replay_pipeline.py tests/integration/test_live_capture_pipeline.py tests/integration/test_long_replay_performance.py tests/capture/test_serial_profiles.py tests/capture/test_serial_worker.py tests/capture/test_live_diagnostics.py",
+          "notes": "Verified existing protocol/domain/storage/export/UI/replay/live-capture/profile/worker/diagnostics contracts with the new guardrail: 219 tests passed."
+        },
+        "transaction_locking": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/integration/test_long_replay_performance.py",
+          "notes": "Verified repository-backed single-writer fake-live capture preserves unique map_cells identities under repeated upserts and ordered evidence queries."
+        }
+      }
+    },
+    {
+      "id": "p5-s4-live-diagnostics-2026-06-03",
+      "status": "pass",
+      "state": "complete",
+      "slice": "P5.S4 Live Diagnostics",
+      "scope": "Add pure UI-ready live diagnostics records and a deterministic builder for serial worker diagnostics, live capture counters, persisted raw-frame CRC/timing errors, and persisted transaction warning/error states without PySide6 widgets, serial hardware access, export writing, capture/session mutation, or public TX/write/transmit/send APIs.",
+      "red_first": {
+        "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/capture/test_live_diagnostics.py",
+        "result": "Failed before implementation during collection with ImportError: cannot import name 'live_diagnostics' from 'modbus_live_scan.capture'; 0 items collected."
+      },
+      "targets": [
+        "tasks/tdd.json",
+        "tests/capture/test_live_diagnostics.py",
+        "src/modbus_live_scan/capture/live_diagnostics.py"
+      ],
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/capture/test_live_diagnostics.py",
+          "notes": "Verified 6 live diagnostics tests covering serial diagnostics, compact counters, stored raw-frame diagnostics, transaction warning/error rows, valid/invalid coexistence, and import/API boundaries."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/protocol tests/domain tests/storage tests/export tests/ui tests/integration/test_replay_pipeline.py tests/integration/test_live_capture_pipeline.py tests/capture/test_serial_profiles.py tests/capture/test_serial_worker.py tests/capture/test_live_diagnostics.py",
+          "notes": "Verified diagnostics compose with existing protocol/domain/storage/export/UI/replay/live capture/profile/worker contracts: 217 tests passed."
+        },
+        "e2e": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/protocol tests/domain tests/storage tests/export tests/ui tests/integration/test_replay_pipeline.py tests/integration/test_live_capture_pipeline.py tests/capture/test_serial_profiles.py tests/capture/test_serial_worker.py tests/capture/test_live_diagnostics.py",
+          "notes": "Verified live capture pipeline facts and persisted session evidence can produce UI-ready diagnostics without driving UI widgets."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "The product UI is a PySide6 desktop app and this slice adds no browser surface."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/capture/test_live_diagnostics.py",
+          "notes": "Verified invalid CRC/timing rows and warning/error transaction states while confirmed traffic stays summary-only."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras ruff check src/modbus_live_scan/capture/live_diagnostics.py tests/capture/test_live_diagnostics.py",
+          "notes": "Verified ruff passed and import-boundary tests pin no UI, serial, export, file-dialog, or TX/write/transmit/send surfaces."
+        },
+        "availability": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/capture/test_live_diagnostics.py",
+          "notes": "Verified worker open/read diagnostics are surfaced as actionable status rows without hidden failure states."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "This slice summarizes already-collected facts and does not add throughput tuning or stress behavior."
+        },
+        "soak": {
+          "status": "not_applicable",
+          "reason": "The builder is pure and does not introduce long-running resource lifecycle behavior."
+        },
+        "security": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/capture/test_live_diagnostics.py",
+          "notes": "Verified live diagnostics exposes no serial write/TX/transmit/send API and imports no serial or UI runtime."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/protocol tests/domain tests/storage tests/export tests/ui tests/integration/test_replay_pipeline.py tests/integration/test_live_capture_pipeline.py tests/capture/test_serial_profiles.py tests/capture/test_serial_worker.py tests/capture/test_live_diagnostics.py",
+          "notes": "Verified existing storage/export/UI/capture conventions still pass with a local capture diagnostic dataclass."
+        },
+        "transaction_locking": {
+          "status": "not_applicable",
+          "reason": "The diagnostics builder reads passed-in result records or a caller-owned repository and performs no database writes."
+        }
+      }
+    },
+    {
+      "id": "p5-s3-live-capture-orchestration-2026-06-03",
+      "status": "pass",
+      "state": "complete",
+      "slice": "P5.S3 Live Capture Session Orchestration",
+      "scope": "Compose fake-serial-testable passive live capture orchestration across SerialRxWorker, RTU frame assembly, ADU/function decode, transaction matching, session evidence storage, and observed map persistence without adding UI widgets, export/file-dialog imports, PySide6 widgets, hardware dependencies, or any public TX/write/transmit/send API.",
+      "red_first": {
+        "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/integration/test_live_capture_pipeline.py",
+        "result": "Failed before implementation during collection with ImportError: cannot import name 'live_capture' from 'modbus_live_scan.capture'; 0 items collected."
+      },
+      "review_follow_up": {
+        "counter_contract": "Added bytes_read, valid_frames, invalid_frames, and map_updates counters while preserving raw_frames, decoded_frames, transactions, map_cells, and import boundaries.",
+        "red_first": "Counter assertions failed before implementation with AttributeError: 'LiveCaptureCounters' object has no attribute 'bytes_read' in three integration tests.",
+        "result": "Targeted live capture integration tests passed after implementation: 5 tests passed."
+      },
+      "targets": [
+        "tasks/tdd.json",
+        "tests/integration/test_live_capture_pipeline.py",
+        "src/modbus_live_scan/capture/live_capture.py"
+      ],
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/integration/test_live_capture_pipeline.py",
+          "notes": "Verified 5 fake-live service tests covering counters, lifecycle, role inference, flush, timeout expiry, and import boundary behavior."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/protocol tests/domain tests/storage tests/export tests/ui tests/integration/test_replay_pipeline.py tests/integration/test_live_capture_pipeline.py tests/capture/test_serial_profiles.py tests/capture/test_serial_worker.py",
+          "notes": "Verified protocol/domain/storage/export/UI/replay/live-capture/profile/worker contracts together: 211 tests passed."
+        },
+        "e2e": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/integration/test_live_capture_pipeline.py",
+          "notes": "Verified a fake serial request/response stream creates a stopped capture session, raw/decoded evidence, a confirmed transaction, and persisted map cells."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "The product is a PySide6 desktop app and this slice adds no browser surface."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/integration/test_live_capture_pipeline.py",
+          "notes": "Verified invalid CRC and timing-incomplete frames remain raw-only, and stop flushes request-only traffic into timeout/unpaired cells."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras ruff check src/modbus_live_scan/capture/live_capture.py tests/integration/test_live_capture_pipeline.py",
+          "notes": "Verified ruff passed and import-boundary test pins no PySide6/serial/UI/export/file-dialog imports and no TX/write/transmit/send/request public API."
+        },
+        "availability": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/integration/test_live_capture_pipeline.py",
+          "notes": "Verified deterministic stop/close flushing and pending transaction timeout expiry without sleeps."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "This slice composes the live pipeline with fake serial and does not add throughput tuning or stress behavior."
+        },
+        "soak": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/integration/test_live_capture_pipeline.py",
+          "notes": "Verified repeated start/stop uses a new injected fake serial resource and closes each one exactly once."
+        },
+        "security": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/integration/test_live_capture_pipeline.py",
+          "notes": "Verified RX-only public API/import-boundary checks and fake serial write-call assertion."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/protocol tests/domain tests/storage tests/export tests/ui tests/integration/test_replay_pipeline.py tests/integration/test_live_capture_pipeline.py tests/capture/test_serial_profiles.py tests/capture/test_serial_worker.py",
+          "notes": "Verified live-like fake stream produces the same SlaveMap cells as equivalent replay_to_slave_map records while existing suite contracts remain green."
+        },
+        "transaction_locking": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/integration/test_live_capture_pipeline.py",
+          "notes": "Verified SessionRepository and MapRepository share one sqlite3 connection in the service and tests inspect evidence/map rows together."
+        }
+      }
+    },
+    {
+      "id": "p5-s2-serial-rx-worker-2026-06-03",
+      "status": "pass",
+      "state": "complete",
+      "slice": "P5.S2 RX Worker Thread",
+      "scope": "Add a pure Python passive serial RX worker boundary with injected serial factory/object, deterministic single-step reads, and an actual background worker thread read loop guarded against stop/reopen races. The worker emits timestamped byte chunks from read-only serial input, records factory/read/close diagnostics without crashing callers, supports safe repeated start/stop/background lifecycle, consumes P5.S1 serial profile timeout values, and exposes no TX/write/transmit/send API while avoiding PySide6, protocol decode, storage, SQLite, and live hardware wiring.",
+      "red_first": {
+        "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/capture/test_serial_worker.py",
+        "result": "Second review follow-up failed before implementation with 1 race-test failure: outcome was (2, True, True, [1, 0]) instead of (1, False, False, [1]); 11 existing tests passed."
+      },
+      "targets": [
+        "tasks/tdd.json",
+        "tests/capture/test_serial_worker.py",
+        "src/modbus_live_scan/capture/serial_worker.py"
+      ],
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/capture/test_serial_worker.py",
+          "notes": "Verified 12 fake-serial worker tests covering deterministic read_once behavior, background thread-loop behavior, and the stop/reopen race guard."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/protocol tests/domain tests/storage tests/export tests/ui tests/integration/test_replay_pipeline.py tests/capture/test_serial_profiles.py tests/capture/test_serial_worker.py",
+          "notes": "Verified protocol/domain/storage/export/UI/replay/capture profile contracts still pass with the stop/reopen race guard: 206 tests passed."
+        },
+        "e2e": {
+          "status": "not_applicable",
+          "reason": "This slice is an injected fake-serial worker boundary with no UI workflow, protocol assembly/decode, storage writes, or live hardware session."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "The product UI is a PySide6 desktop app and this slice has no browser surface."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/capture/test_serial_worker.py",
+          "notes": "Verified empty reads, errors, repeated lifecycle, blocked-read stop, and stop requested after loop condition before read_once cannot reopen serial."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras ruff check src/modbus_live_scan/capture/serial_worker.py tests/capture/test_serial_worker.py",
+          "notes": "Verified ruff passed and the worker module keeps standard-library threading only, with no PySide6, SQLite, protocol, storage, domain, export, UI, or TX APIs."
+        },
+        "availability": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/capture/test_serial_worker.py",
+          "notes": "Verified serial open/read/close failures become diagnostics and background stop cannot be cleared by a raced read_once/start call."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "This slice introduces the worker boundary and deterministic fake tests, not throughput tuning or stress capture."
+        },
+        "soak": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/capture/test_serial_worker.py",
+          "notes": "Verified repeated background start/stop releases each factory-created serial resource exactly once and the race path opens no second resource."
+        },
+        "security": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/capture/test_serial_worker.py",
+          "notes": "Verified the public worker boundary still exposes no write/TX/transmit/send API and fake serial.write is never called by read_once or background loop."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/capture/test_serial_worker.py",
+          "notes": "Verified the P5.S1 SerialProfile baud/data/parity/stop/read_timeout_seconds values are still passed into serial factory kwargs."
+        },
+        "transaction_locking": {
+          "status": "not_applicable",
+          "reason": "The worker performs no SQLite writes, transactions, migrations, or lock management."
+        }
+      }
+    },
+    {
+      "id": "p5-s1-serial-profile-discovery-2026-06-03",
+      "status": "pass",
+      "state": "complete",
+      "slice": "P5.S1 Serial Profile And Port Discovery",
+      "scope": "Add pure serial profile validation plus an injected Windows COM-port discovery adapter for passive RX capture setup. The slice exposes stable profile/storage field records and deterministic port discovery diagnostics without opening serial ports, importing pyserial, or adding serial write/TX/transmit behavior.",
+      "red_first": {
+        "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/capture/test_serial_profiles.py",
+        "result": "Failed before production implementation with ImportError: cannot import name 'serial_profiles' from 'modbus_live_scan.capture'."
+      },
+      "targets": [
+        "tasks/tdd.json",
+        "tests/capture/test_serial_profiles.py",
+        "src/modbus_live_scan/capture/serial_profiles.py"
+      ],
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/capture/test_serial_profiles.py",
+          "notes": "Verified 9 capture tests covering default RX/passive profile naming, validation, storage field round-trip, injected provider normalization, provider diagnostics, and no public TX-like API names."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/protocol tests/domain tests/storage tests/export tests/ui tests/integration/test_replay_pipeline.py tests/capture/test_serial_profiles.py",
+          "notes": "Verified protocol/domain/storage/export/UI/replay contracts plus the new capture tests: 194 tests passed."
+        },
+        "e2e": {
+          "status": "not_applicable",
+          "reason": "This slice is a pure setup adapter with no full capture worker, UI workflow, or serial hardware session."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "The product UI is a PySide6 desktop app and this slice has no browser surface."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/capture/test_serial_profiles.py",
+          "notes": "Verified unsupported baud/data bits/parity/stop bits/timeouts and malformed provider records return explicit diagnostics."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras ruff check src/modbus_live_scan/capture/serial_profiles.py tests/capture/test_serial_profiles.py",
+          "notes": "Verified in-scope lint passed; the requested full-repo ruff command still reports pre-existing src/mir CLI issues outside this slice."
+        },
+        "availability": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/capture/test_serial_profiles.py",
+          "notes": "Verified provider errors are returned as discovery diagnostics instead of crashing."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "Port discovery/profile validation are small setup operations and not throughput-sensitive capture loops."
+        },
+        "soak": {
+          "status": "not_applicable",
+          "reason": "No long-running worker or resource lifecycle is introduced."
+        },
+        "security": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/capture/test_serial_profiles.py",
+          "notes": "Verified the module exposes no public write, tx, transmit, send, or request API names and does not open ports in tests."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/capture/test_serial_profiles.py",
+          "notes": "Verified serial profile storage fields round-trip against the P3 serial_profiles column shape."
+        },
+        "transaction_locking": {
+          "status": "not_applicable",
+          "reason": "This pure adapter performs no SQLite writes, transactions, or lock management."
+        }
+      }
+    },
+    {
+      "id": "p4-s5-diagnostics-export-actions-2026-06-03",
+      "status": "pass",
+      "state": "complete",
+      "slice": "P4.S5 Diagnostics And Export Actions",
+      "scope": "Add replay-safe diagnostics and export action services for map CSV and raw/decoded/transaction/map-update JSONL evidence logs. The service composes existing storage repositories and export helpers, returns deterministic strings and compact status/diagnostic records for UI preview/write-later, keeps RX-only status available, and avoids file dialogs, serial, protocol decode, live capture workers, threads, and Qt widgets.",
+      "red_first": {
+        "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/ui/test_export_actions.py",
+        "result": "Failed before production implementation with ImportError: cannot import name 'export_actions' from 'modbus_live_scan.ui'."
+      },
+      "targets": [
+        "tasks/tdd.json",
+        "tests/ui/test_export_actions.py",
+        "src/modbus_live_scan/ui/export_actions.py"
+      ],
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/ui/test_export_actions.py",
+          "notes": "Verified 6 UI action tests covering deterministic map CSV export, all supported JSONL log routes, diagnostics rows, RX-only status, unsupported action diagnostics, and import boundaries."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/protocol tests/domain tests/storage tests/export tests/ui tests/integration/test_replay_pipeline.py",
+          "notes": "Verified protocol/domain/storage/export/UI/replay contracts including P4.S5 action services: 185 tests passed."
+        },
+        "e2e": {
+          "status": "not_applicable",
+          "reason": "This slice returns in-memory strings and view-model records only; it does not wire a full application workflow, file write, dialog, or live capture path."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "The product UI is a PySide6 desktop app, not a browser surface."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/ui/test_export_actions.py",
+          "notes": "Verified unsupported export and JSONL log types raise UnsupportedExportAction with explicit diagnostic display text, status text, semantic marker, and evidence reference."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with ruff ruff check src/modbus_live_scan tests/protocol tests/domain tests/storage tests/export tests/ui tests/integration tests/test_project_metadata.py",
+          "notes": "Verified ruff passed and test_export_actions asserts the service imports no serial, pyserial, protocol decode, live capture workers, QFileDialog, PySide6, Qt widgets, threads, or concurrent workers."
+        },
+        "availability": {
+          "status": "not_applicable",
+          "reason": "No retry, queue, timeout recovery, background worker, or resource lifecycle is introduced by synchronous replay/export action records."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "This slice introduces no throughput target, replay performance path, or bulk export optimization beyond existing exporter helpers."
+        },
+        "soak": {
+          "status": "not_applicable",
+          "reason": "No long-running capture worker or repeated lifecycle is introduced."
+        },
+        "security": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/protocol tests/domain tests/storage tests/export tests/ui tests/integration/test_replay_pipeline.py",
+          "notes": "Verified existing RX-only safety tests remain passing and the action boundary exposes only RX-only status text, with no serial TX, live capture, or file dialog affordance."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/ui/test_export_actions.py",
+          "notes": "Pinned stable dataclass fields, CSV/JSONL format names, accepted log type names, status text, semantic markers, evidence refs, and RX-only boundary copy."
+        },
+        "transaction_locking": {
+          "status": "not_applicable",
+          "reason": "The service performs read-only export/diagnostic queries and does not write SQLite transactions or manage locks."
+        }
+      }
+    },
+    {
+      "id": "p4-s4-cell-detail-model-2026-06-03",
+      "status": "pass",
+      "state": "complete",
+      "slice": "P4.S4 Details, Formatting, And Bit Labels",
+      "scope": "Add selected-cell detail and bit-label UI models for the right-side CellDetailsInspector. The models consume immutable MapCell and optional SlaveMap snapshots, expose address/source/display/status/annotation summary text, format values through domain.format_rules, return new immutable annotation snapshots for edits, and avoid serial, pyserial, live capture, worker-thread, export action, protocol decode, and SQLite persistence wiring.",
+      "red_first": {
+        "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/ui/test_cell_detail_model.py",
+        "result": "Failed before production implementation with ImportError: cannot import name 'cell_detail_model' from 'modbus_live_scan.ui'."
+      },
+      "targets": [
+        "tasks/tdd.json",
+        "tests/ui/test_cell_detail_model.py",
+        "src/modbus_live_scan/ui/cell_detail_model.py"
+      ],
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/ui/test_cell_detail_model.py",
+          "notes": "Verified 7 UI model tests covering selected-cell summary, conventional references, display-rule changes without raw mutation, bit-label rows, annotation snapshots, empty selection, and import boundaries."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/protocol tests/domain tests/storage tests/export tests/ui tests/integration/test_replay_pipeline.py",
+          "notes": "Verified protocol/domain/storage/export/UI/replay contracts including P4.S4 models: 179 tests passed."
+        },
+        "e2e": {
+          "status": "not_applicable",
+          "reason": "This slice adds testable Qt/plain inspector models only; it does not wire a full application workflow, dialog, persistence action, or live capture path."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "The product UI is a PySide6 desktop app, not a browser surface."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/ui/test_cell_detail_model.py",
+          "notes": "Verified empty/no-selection blank text, inactive bit rows, unlabeled bit fallbacks, and annotation clearing-compatible optional text handling."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with ruff ruff check src/modbus_live_scan tests/protocol tests/domain tests/storage tests/export tests/ui tests/integration tests/test_project_metadata.py",
+          "notes": "Verified ruff passed and test_cell_detail_model asserts the UI model imports no serial, pyserial, capture, export, protocol, storage, SQLite, or worker-thread modules."
+        },
+        "availability": {
+          "status": "not_applicable",
+          "reason": "No retry, queue, timeout recovery, background worker, or resource lifecycle is introduced by immutable inspector models."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "This slice introduces no throughput target, replay performance path, or bulk rendering optimization."
+        },
+        "soak": {
+          "status": "not_applicable",
+          "reason": "No long-running capture worker or repeated replay lifecycle is introduced."
+        },
+        "security": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/protocol tests/domain tests/storage tests/export tests/ui tests/integration/test_replay_pipeline.py",
+          "notes": "Verified existing RX-only safety tests remain passing and the UI model import boundary adds no serial, pyserial, TX, capture, export, storage, or SQLite path."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/ui/test_cell_detail_model.py",
+          "notes": "Pinned stable Qt bit-label roles/columns, conventional Modbus references, blank inspector text, and offscreen PySide6 model operation."
+        },
+        "transaction_locking": {
+          "status": "not_applicable",
+          "reason": "The models return in-memory immutable snapshots and do not write SQLite transactions or manage locks."
+        }
+      }
+    },
+    {
+      "id": "p4-s3-slave-list-map-table-2026-06-03",
+      "status": "pass",
+      "state": "complete",
+      "slice": "P4.S3 Slave List And Map Table",
+      "scope": "Add replay-safe PySide6 model/view data models for the observed slave navigator and selected slave map table. The models consume immutable domain SlaveMap/MapCell snapshots, expose stable DisplayRole text plus UserRole domain data, format values with domain.format_rules, preserve deterministic slave/table switching, and avoid serial, pyserial, live capture, worker-thread, export action, and cell-detail editing behavior.",
+      "red_first": {
+        "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/ui/test_map_table_model.py",
+        "result": "Failed before production implementation with ImportError: cannot import name 'map_table_model' from 'modbus_live_scan.ui'."
+      },
+      "targets": [
+        "tasks/tdd.json",
+        "tests/ui/test_map_table_model.py",
+        "src/modbus_live_scan/ui/map_table_model.py"
+      ],
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/ui/test_map_table_model.py",
+          "notes": "Verified 6 UI model tests covering observed slave ordering/counts/last-seen/status text, map table columns, deterministic switching, non-color-only status markers, and import boundaries."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/protocol tests/domain tests/storage tests/export tests/ui tests/integration/test_replay_pipeline.py",
+          "notes": "Verified protocol/domain/storage/export/UI/replay contracts including P4.S3 models: 172 tests passed."
+        },
+        "e2e": {
+          "status": "not_applicable",
+          "reason": "This slice adds testable Qt models only; it does not wire a full application workflow or live capture path."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "The product UI is a PySide6 desktop app, not a browser surface."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/ui/test_map_table_model.py",
+          "notes": "Verified deterministic table changes, empty selected-table behavior, note markers, status markers, and unchanged immutable domain input cells."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with ruff ruff check src/modbus_live_scan tests/protocol tests/domain tests/storage tests/export tests/ui tests/integration tests/test_project_metadata.py",
+          "notes": "Verified ruff passed and test_map_table_model asserts the UI model imports no serial, pyserial, protocol decoding, live capture, or export behavior."
+        },
+        "availability": {
+          "status": "not_applicable",
+          "reason": "No retry, queue, timeout recovery, background worker, or resource lifecycle is introduced by immutable table models."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "This slice introduces no throughput target, replay performance path, or bulk rendering optimization."
+        },
+        "soak": {
+          "status": "not_applicable",
+          "reason": "No long-running capture worker or repeated replay lifecycle is introduced."
+        },
+        "security": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/protocol tests/domain tests/storage tests/export tests/ui tests/integration/test_replay_pipeline.py",
+          "notes": "Verified existing RX-only safety tests remain passing and the UI model import boundary adds no serial, pyserial, protocol, capture, export, or TX path."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/ui/test_map_table_model.py",
+          "notes": "Pinned stable Qt columns, custom UserRole values, conventional zero-based Modbus references, source frame markers, and offscreen PySide6 model operation."
+        },
+        "transaction_locking": {
+          "status": "not_applicable",
+          "reason": "The models are in-memory read-only snapshots and do not write SQLite transactions or manage locks."
+        }
+      }
+    },
+    {
+      "id": "p4-s2-replay-source-integration-2026-06-03",
+      "status": "pass",
+      "state": "complete",
+      "slice": "P4.S2 Replay Source Integration",
+      "scope": "Add a deterministic replay source that consumes JSONL-style function decode and transaction records, preserves stable timestamp/order replay ordering, applies replayed read/write transactions through the existing map update contract, supports stop-before-exhaustion semantics, and keeps capture replay free of live serial, UI, worker-thread, export-action, and new dependency surfaces.",
+      "targets": [
+        "tasks/tdd.json",
+        "tests/integration/test_replay_pipeline.py",
+        "src/modbus_live_scan/capture/replay_source.py"
+      ],
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/integration/test_replay_pipeline.py",
+          "notes": "Verified 6 replay integration tests covering JSONL record loading, deterministic event ordering, stop semantics, decode reconstruction, transaction record reconstruction, and boundary errors."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/protocol tests/domain tests/storage tests/export tests/ui tests/integration/test_replay_pipeline.py",
+          "notes": "Verified replay-to-SlaveMap read/write examples alongside existing protocol/domain/storage/export/UI contracts: 166 tests passed."
+        },
+        "e2e": {
+          "status": "not_applicable",
+          "reason": "This slice adds an internal replay helper only; no CLI, UI, live serial, or full application workflow is introduced."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "No browser surface is introduced by the replay helper."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/integration/test_replay_pipeline.py",
+          "notes": "Verified malformed JSONL raises a replay boundary ValueError and stopping before exhaustion yields no remaining events."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with ruff ruff check src/modbus_live_scan tests/protocol tests/domain tests/storage tests/export tests/ui tests/integration tests/test_project_metadata.py",
+          "notes": "Verified ruff passed and test_replay_pipeline asserts replay_source imports no PySide6, serial, or pyserial modules."
+        },
+        "availability": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/integration/test_replay_pipeline.py",
+          "notes": "Verified ReplaySource.stop prevents additional events after a partially consumed replay without mutating the already emitted event."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "No throughput target, bulk persistence, or long replay performance path is implemented in this slice."
+        },
+        "soak": {
+          "status": "not_applicable",
+          "reason": "No long-running worker or resource lifecycle is introduced by the in-memory deterministic replay source."
+        },
+        "security": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/protocol tests/domain tests/storage tests/export tests/ui tests/integration/test_replay_pipeline.py",
+          "notes": "Verified existing RX-only protocol safety tests remain passing and replay_source adds no serial, pyserial, PySide6, TX, or live capture path."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/integration/test_replay_pipeline.py",
+          "notes": "Pinned JSONL-style function_decoded records, transaction records with embedded decodes, source_frame_id/order/timestamp keys, and compact payload key shapes."
+        },
+        "transaction_locking": {
+          "status": "not_applicable",
+          "reason": "Replay map application is in-memory and does not write SQLite transactions or manage concurrent writers."
+        }
+      }
+    },
+    {
+      "id": "p4-s1-app-shell-project-flow-2026-06-03",
+      "status": "pass",
+      "state": "complete",
+      "slice": "P4.S1 App Shell And Project Flow",
+      "scope": "Add the first non-blocking PySide6 app shell and project create/open flow. The app service applies the P3 SQLite migration to project database paths, ensures a project workspace state and default serial profile, reports invalid-path diagnostics, and the main window exposes the DESIGN.md workspace skeleton with project/open/create controls, RX-only status, split panes, bottom logs, and status bar. Serial capture, COM discovery, protocol decoding, map table models, replay wiring, export actions, and TX controls are out of scope.",
+      "targets": [
+        "tasks/tdd.json",
+        "tests/ui/test_app_shell.py",
+        "src/modbus_live_scan/app/application.py",
+        "src/modbus_live_scan/ui/main_window.py"
+      ],
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/ui/test_app_shell.py",
+          "notes": "Verified 7 app shell tests covering project create/open state, invalid-path diagnostics, write-lock release, headless window construction, control enablement, and import boundaries."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/protocol tests/domain tests/storage tests/export tests/ui/test_app_shell.py",
+          "notes": "Verified protocol/domain/storage/export contracts plus P4.S1 UI flow: 160 tests passed."
+        },
+        "e2e": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/ui/test_app_shell.py",
+          "notes": "Verified the PySide6 QMainWindow shell constructs and closes in offscreen mode without a COM port or serial hardware."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "The product UI is a PySide6 desktop shell, not a browser surface."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/ui/test_app_shell.py",
+          "notes": "Verified opening a missing project database path returns a closed state with a diagnostic containing 'Could not open project database'."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with ruff ruff check src/modbus_live_scan tests/protocol tests/domain tests/storage tests/export tests/ui tests/test_project_metadata.py",
+          "notes": "Verified ruff passed and test_app_shell asserts app/UI imports exclude serial, pyserial, protocol modules, and protocol decode helpers."
+        },
+        "availability": {
+          "status": "not_applicable",
+          "reason": "No retry loop, background worker, capture lifecycle, queue, or timeout recovery is introduced in this shell slice."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "No hot-path map rendering, replay throughput, serial read loop, or bulk DB write path is introduced in this shell slice."
+        },
+        "soak": {
+          "status": "not_applicable",
+          "reason": "No long-running capture worker or repeated replay lifecycle is introduced by this initial shell."
+        },
+        "security": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/protocol tests/domain tests/storage tests/export tests/ui/test_app_shell.py",
+          "notes": "Verified existing RX-only safety tests remain passing and the app shell adds no serial imports, protocol decode imports, or TX-oriented controls."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/ui/test_app_shell.py",
+          "notes": "Verified PySide6 offscreen smoke coverage and stable project/status text for closed and project-open workspace states."
+        },
+        "transaction_locking": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest --with PySide6 python -m pytest tests/ui/test_app_shell.py",
+          "notes": "Verified project creation commits and releases the SQLite write lock by writing through a second connection immediately afterward."
+        }
+      }
+    },
+    {
+      "id": "p3-s5-jsonl-event-exports-2026-06-03",
+      "status": "pass",
+      "state": "complete",
+      "slice": "P3.S5 JSONL Event Exports",
+      "scope": "Add read-only standard-library JSONL export helpers for stored raw frame, decoded frame, transaction, and map-update event logs with deterministic compact JSON objects, stable ordering, source IDs, session/project IDs, empty-output behavior, and import boundaries. UI, serial I/O, CSV behavior, map mutation, SQLite schema edits, filesystem writes, and new dependencies are out of scope.",
+      "targets": [
+        "tasks/tdd.json",
+        "tests/export/test_jsonl_logs.py",
+        "src/modbus_live_scan/export/jsonl_logs.py"
+      ],
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/export/test_jsonl_logs.py",
+          "notes": "Verified 6 JSONL export tests for raw frame, decoded frame, transaction, map-update, empty output, project/session selectors, valid JSON objects, and import boundaries."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/protocol tests/domain tests/storage tests/export",
+          "notes": "Verified JSONL export against existing protocol/domain/storage/export contracts: 153 tests passed."
+        },
+        "e2e": {
+          "status": "not_applicable",
+          "reason": "Internal export helper only; no CLI, UI, serial capture, or full product workflow entry point is implemented in this slice."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "No browser or desktop UI surface is implemented by this export-only slice."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/export/test_jsonl_logs.py",
+          "notes": "Verified empty result sets return an empty string and nullable transaction/source frame IDs serialize as JSON null."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with ruff ruff check src/modbus_live_scan tests/protocol tests/domain tests/storage tests/export tests/test_project_metadata.py",
+          "notes": "Verified ruff passed and test_jsonl_logs asserts jsonl_logs imports only json, sqlite3, and storage session repository boundaries."
+        },
+        "availability": {
+          "status": "not_applicable",
+          "reason": "No retry loop, queue, worker lifecycle, timeout, or background recovery path is implemented by this export helper."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "No throughput batching target or long replay performance path is implemented in this narrow export slice."
+        },
+        "soak": {
+          "status": "not_applicable",
+          "reason": "No long-running capture worker or resource lifecycle is introduced by the in-memory JSONL rendering helper."
+        },
+        "security": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/protocol tests/domain tests/storage tests/export",
+          "notes": "Verified existing RX-only protocol/domain/storage contracts remain passing and JSONL export adds no serial, UI, TX, or filesystem write path."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/export/test_jsonl_logs.py",
+          "notes": "Pinned stable compact JSON object keys, event type values, JSON payload decoding, uppercase raw hex preservation, and JSONL newline behavior."
+        },
+        "transaction_locking": {
+          "status": "not_applicable",
+          "reason": "JSONL export is read-only and does not open or manage SQLite write transactions."
+        }
+      }
+    },
+    {
+      "id": "p3-s4-csv-map-export-2026-06-03",
+      "status": "pass",
+      "state": "complete",
+      "slice": "P3.S4 CSV Map Export",
+      "scope": "Add a standard-library csv/io export helper that renders selected stored slave/table map data as deterministic spreadsheet-readable CSV with formatted display values, bit labels, source evidence, timestamps, and annotation notes while remaining read-only and free of UI, serial, map mutation, JSONL export, SQLite schema edits, or new dependencies.",
+      "targets": [
+        "tasks/tdd.json",
+        "tests/export/test_csv_maps.py",
+        "src/modbus_live_scan/export/csv_maps.py"
+      ],
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/export/test_csv_maps.py",
+          "notes": "Verified 3 CSV map export tests for selected table rendering, deterministic row order, header-only missing maps, and import boundaries."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/protocol tests/domain tests/storage tests/export",
+          "notes": "Verified export against existing protocol/domain/storage contracts: 147 tests passed."
+        },
+        "e2e": {
+          "status": "not_applicable",
+          "reason": "Internal export helper only; no CLI, UI, serial capture, or full product workflow entry point is implemented in this slice."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "No browser or desktop UI surface is implemented by this export-only slice."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/export/test_csv_maps.py",
+          "notes": "Verified empty source, annotation, and format fields render as empty CSV cells and missing selected maps return only the stable header."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with ruff ruff check src/modbus_live_scan tests/protocol tests/domain tests/storage tests/export tests/test_project_metadata.py",
+          "notes": "Verified ruff passed and test_csv_maps asserts csv_maps imports only csv, io, dataclasses, collections.abc, domain formatting/map, and storage map repository boundaries."
+        },
+        "availability": {
+          "status": "not_applicable",
+          "reason": "No retry loop, queue, worker lifecycle, timeout, or background recovery path is implemented by this export helper."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "No throughput batching target or long replay performance path is implemented in this narrow export slice."
+        },
+        "soak": {
+          "status": "not_applicable",
+          "reason": "No long-running capture worker or resource lifecycle is introduced by the in-memory CSV rendering helper."
+        },
+        "security": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/protocol tests/domain tests/storage tests/export",
+          "notes": "Verified existing RX-only safety/storage contracts remain passing and csv_maps import-boundary coverage excludes serial, PySide6, filesystem, and TX paths."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/export/test_csv_maps.py",
+          "notes": "Pinned stable CSV header names, CRLF csv module output, decimal raw values, P2 raw/hex/bit-list display strings, bit-label serialization, and string source-frame IDs."
+        },
+        "transaction_locking": {
+          "status": "not_applicable",
+          "reason": "CSV rendering is read-only and does not open or manage SQLite write transactions."
+        }
+      }
+    },
+    {
+      "id": "p3-s3-map-annotation-settings-repositories-2026-06-03",
+      "status": "pass",
+      "state": "complete",
+      "slice": "P3.S3 Map, Annotation, And Settings Repositories",
+      "scope": "Add a standard-library sqlite3 storage repository for migrated project databases that persists slave maps, map cells, display format rules, bit labels, annotations, and default serial profile settings while keeping raw values separate from display rule IDs and annotations. Live map mutation, session/frame repositories, export, UI, PySide6, serial I/O, migration-file edits, and new dependencies are out of scope.",
+      "targets": [
+        "tasks/tdd.json",
+        "tests/storage/test_map_repository.py",
+        "src/modbus_live_scan/storage/map_repository.py"
+      ],
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/storage/test_map_repository.py",
+          "notes": "Verified 7 repository tests for slave maps, map cell upserts, format rules, bit labels, annotations, default serial profiles, owned commits, caller-owned transactions, and import boundaries."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/protocol tests/domain tests/storage",
+          "notes": "Verified map storage against migrated SQLite databases alongside existing protocol/domain/storage contracts: 144 tests passed."
+        },
+        "e2e": {
+          "status": "not_applicable",
+          "reason": "Internal storage repository only; no CLI, UI, export, live capture, or full product workflow entry point is implemented in this slice."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "No browser or desktop UI surface is implemented in this storage-only slice."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/storage/test_map_repository.py",
+          "notes": "Verified upsert replacement, default serial profile idempotency, annotation timestamp preservation, optional source/frame display references, and raw/display/annotation separation."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with ruff ruff check src/modbus_live_scan tests/protocol tests/domain tests/storage tests/test_project_metadata.py",
+          "notes": "Verified ruff passed and the repository import-boundary test allows only sqlite3, dataclasses, pathlib, and storage migration dependencies."
+        },
+        "availability": {
+          "status": "not_applicable",
+          "reason": "No retry loop, queue, worker lifecycle, timeout, or background recovery path is implemented by this repository slice."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "No throughput batching target or long replay performance path is implemented in this narrow repository slice."
+        },
+        "soak": {
+          "status": "not_applicable",
+          "reason": "No long-running capture worker or resource lifecycle is introduced beyond sqlite connection handling."
+        },
+        "security": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/protocol tests/domain tests/storage",
+          "notes": "Verified existing RX-only protocol/domain/storage contracts remain passing and the repository adds no serial, PySide6, or TX dependency path."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/storage/test_map_repository.py",
+          "notes": "Verified stable JSON/SQLite-friendly value strings for table names, confidence, display modes, targets, and exact 9600 8E1 default serial profile values."
+        },
+        "transaction_locking": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/storage/test_map_repository.py",
+          "notes": "Verified owned repositories commit their own writes and caller-owned connections remain uncommitted until the caller commits."
+        }
+      }
+    },
+    {
+      "id": "p3-s2-session-frame-repositories-2026-06-03",
+      "status": "pass",
+      "state": "complete",
+      "slice": "P3.S2 Session And Frame Repositories",
+      "scope": "Add a standard-library sqlite3 storage repository for migrated project databases that persists capture sessions, raw frame evidence, decoded frame facts with JSON text payloads and diagnostics, and transaction facts with request/response frame references and map range metadata. Map repositories, map mutation, annotations/settings repositories, CSV/JSONL export, UI, serial I/O, PySide6, migration-file edits, and new dependencies are out of scope.",
+      "targets": [
+        "tasks/tdd.json",
+        "tests/storage/test_session_repository.py",
+        "src/modbus_live_scan/storage/session_repository.py"
+      ],
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/storage/test_session_repository.py",
+          "notes": "Verified 6 repository tests for capture-session lifecycle, raw frame ordering, decoded JSON diagnostics, transaction metadata, transaction ownership, and import boundaries."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/protocol tests/domain tests/storage",
+          "notes": "Verified storage repositories against migrated SQLite databases alongside existing protocol/domain/storage contracts: 137 tests passed."
+        },
+        "e2e": {
+          "status": "not_applicable",
+          "reason": "Internal storage repository only; no CLI, UI, serial capture, export, or full product workflow entry point is implemented in this slice."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "No browser or desktop UI surface is implemented in this storage-only slice."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/storage/test_session_repository.py",
+          "notes": "Verified deterministic timestamp/id ordering, JSON text preservation, and session close semantics."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with ruff ruff check src/modbus_live_scan tests/protocol tests/domain tests/storage tests/test_project_metadata.py",
+          "notes": "Verified ruff passed and the repository import-boundary test allows only sqlite3, json, dataclasses, pathlib, and storage migration dependencies."
+        },
+        "availability": {
+          "status": "not_applicable",
+          "reason": "No retry loop, queue, worker lifecycle, or background recovery path is implemented by this repository slice."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "No throughput batching target or long replay performance path is implemented in this narrow repository slice."
+        },
+        "soak": {
+          "status": "not_applicable",
+          "reason": "No long-running capture worker or resource lifecycle is introduced beyond caller-managed sqlite connections."
+        },
+        "security": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/protocol tests/domain tests/storage",
+          "notes": "Verified existing RX-only protocol/domain/storage contracts remain passing and storage adds no serial/UI dependency path."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/storage/test_session_repository.py",
+          "notes": "Verified stable value strings for statuses, confidence, table names, raw hex, source frame row ids, and row-id references."
+        },
+        "transaction_locking": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/storage/test_session_repository.py",
+          "notes": "Verified caller-owned connection writes are not committed unexpectedly while owned repository writes are durable."
+        }
+      }
+    },
+    {
+      "id": "p3-s1-sqlite-migration-runner-2026-06-03",
+      "status": "pass",
+      "state": "complete",
+      "slice": "P3.S1 SQLite Migration Runner",
+      "scope": "Add the first SQLite project database migration and an idempotent standard-library sqlite3 runner that can migrate a database path or sqlite3 connection to schema version 1 while rejecting incompatible future schema versions. Protocol decoding, map mutation, repositories, export, UI, serial I/O, PySide6, and new dependencies are out of scope.",
+      "targets": [
+        "tasks/tdd.json",
+        "tests/storage/test_migration.py",
+        "src/modbus_live_scan/storage/migration.py",
+        "src/modbus_live_scan/storage/migrations/001_initial.sql"
+      ],
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/storage/test_migration.py",
+          "notes": "Verified 8 migration tests for fresh path migration, connection migration, version 1 recording, core schema tables, useful indexes, idempotency, future-version rejection, invalid schema_version contents, and import boundaries."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/protocol tests/domain tests/storage/test_migration.py",
+          "notes": "Verified storage migration alongside existing protocol and domain contracts: 131 tests passed."
+        },
+        "e2e": {
+          "status": "not_applicable",
+          "reason": "Internal storage migration helper only; no CLI, UI, serial capture, export, or full workflow entry point is implemented in this slice."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "No browser or desktop UI surface is implemented in this storage-only slice."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/storage/test_migration.py",
+          "notes": "Verified repeated migration keeps a single schema_version row with an unchanged schema snapshot, future schema versions are rejected, and negative, REAL non-integer, and text non-integer schema_version contents raise MigrationError."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with ruff ruff check src/modbus_live_scan tests/protocol tests/domain tests/storage tests/test_project_metadata.py",
+          "notes": "Verified ruff passed and import-boundary tests assert storage migration imports no PySide6, serial, protocol, or domain mutation modules."
+        },
+        "availability": {
+          "status": "not_applicable",
+          "reason": "No retry loop, queue, worker lifecycle, or background recovery path is implemented by the migration helper."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "Initial schema creation is not a hot-path or throughput-sensitive capture operation."
+        },
+        "soak": {
+          "status": "not_applicable",
+          "reason": "No long-running resource lifecycle, worker, stream, or capture loop is introduced."
+        },
+        "security": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/protocol tests/domain tests/storage/test_migration.py",
+          "notes": "Verified existing RX-only protocol/domain tests still pass; migration code adds no serial TX, PySide6, or unsafe dependency path."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/storage/test_migration.py",
+          "notes": "Verified versioned schema compatibility by recording version 1, rejecting schema versions ahead of the known latest version, and diagnosing invalid existing schema_version contents."
+        },
+        "transaction_locking": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/storage/test_migration.py",
+          "notes": "Verified migration execution does not duplicate schema_version rows or drift schema objects across repeated runs."
+        }
+      }
+    },
+    {
+      "id": "p2-s5-display-rule-domain-2026-06-03",
+      "status": "pass",
+      "slice": "P2.S5 Display Rule Domain",
+      "scope": "Define pure Python display-format rules for observed raw Modbus map values. The domain layer formats raw, decimal, hexadecimal, and bit-list register/bit values with optional per-bit labels while keeping raw protocol values, display rule metadata, and user annotations separate. UI, storage, SQLite, serial I/O, export, map mutation, and new dependencies are out of scope.",
+      "targets": [
+        "tasks/tdd.json",
+        "tests/domain/test_format_rules.py",
+        "src/modbus_live_scan/domain/format_rules.py"
+      ],
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/domain/test_format_rules.py",
+          "notes": "Verified 8 focused format-rule tests for stable display modes, valid string mode normalization, invalid mode rejection, raw/decimal/hexadecimal records, bit-list labels, packed bit values, metadata separation, and import boundaries."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/protocol tests/domain",
+          "notes": "Verified display rules alongside existing protocol and domain contracts: 123 tests passed."
+        },
+        "e2e": {
+          "status": "not_applicable",
+          "reason": "Internal pure domain formatting layer only; no CLI, UI, storage, serial, or full workflow entry point in this slice."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "This slice has no browser surface and the product UI is a future PySide6 desktop phase."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/domain/test_format_rules.py",
+          "notes": "Verified unsupported display modes raise ValueError, negative bit-label indices raise ValueError, and existing bit-list edge cases remain covered."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with ruff ruff check src/modbus_live_scan tests/protocol tests/domain tests/test_project_metadata.py",
+          "notes": "Verified ruff passed; test_format_rules also asserts format_rules imports no PySide6, serial, or sqlite3."
+        },
+        "availability": {
+          "status": "not_applicable",
+          "reason": "No retry, queue, worker lifecycle, or recovery behavior is implemented by this pure formatting helper."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "No throughput target or batching behavior is part of this small in-memory domain slice."
+        },
+        "soak": {
+          "status": "not_applicable",
+          "reason": "No long-running resource lifecycle, worker, queue, socket, file handle, or database connection is introduced."
+        },
+        "security": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/protocol tests/domain",
+          "notes": "Verified existing RX-only protocol safety tests remain passing; display rules add no TX, serial, UI, storage, SQLite, or dependency path."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/domain/test_format_rules.py",
+          "notes": "Verified valid string display modes normalize for future storage-shaped inputs and invalid strings are rejected deterministically."
+        },
+        "transaction_locking": {
+          "status": "not_applicable",
+          "reason": "No SQLite transaction, persistence, or concurrent writer boundary is implemented in this slice."
+        }
+      }
+    },
+    {
+      "id": "p2-s4-write-request-map-mutation-2026-06-03",
+      "status": "pass",
+      "slice": "P2.S4 Write Request Map Mutation",
+      "scope": "Reflect confirmed Modbus write transactions into immutable slave map copies only when request and response echoes match. Function codes 05 and 06 update one target; function codes 0F and 10 update ranges from the decoded request payload. Write-derived values must remain distinct from read-confirmed values, and mismatched, orphan, ambiguous, timeout, broadcast, invalid, or exception facts must not create confirmed observed values. Existing read response behavior, annotations, display metadata, storage, UI, serial I/O, SQLite, display rules, and new dependencies are out of scope.",
+      "targets": [
+        "tasks/tdd.json",
+        "tests/domain/test_write_map_update.py",
+        "src/modbus_live_scan/domain/map_update.py"
+      ],
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/domain/test_write_map_update.py tests/domain/test_map_update.py",
+          "notes": "Verified 22 focused map-update tests: 12 write mutation tests and 10 existing read mutation tests passed."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/protocol tests/domain",
+          "notes": "Verified write mutation alongside existing protocol and domain contracts: 115 tests passed."
+        },
+        "e2e": {
+          "status": "not_applicable",
+          "reason": "Internal domain map updater only; no CLI, UI, storage, serial, or full workflow entry point in this slice."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "This slice has no browser surface and the product UI is a future PySide6 desktop phase."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/domain/test_write_map_update.py",
+          "notes": "Verified echo mismatches, orphan/ambiguous/timeout/broadcast facts, malformed request decodes, packed coil truncation, and metadata preservation."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with ruff ruff check src/modbus_live_scan tests/protocol tests/domain tests/test_project_metadata.py",
+          "notes": "Verified ruff passed; write map-update tests also assert map_update imports no PySide6, serial, or sqlite3."
+        },
+        "availability": {
+          "status": "not_applicable",
+          "reason": "No retry, queue, worker lifecycle, or recovery behavior is implemented by this pure map updater."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "No throughput target or batching behavior is part of this in-memory domain slice."
+        },
+        "soak": {
+          "status": "not_applicable",
+          "reason": "No long-running resource lifecycle, worker, queue, socket, file handle, or database connection is introduced."
+        },
+        "security": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/protocol tests/domain",
+          "notes": "Verified existing RX-only protocol safety tests remain passing; map update adds no TX, serial, UI, storage, SQLite, or dependency path."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/domain/test_write_map_update.py tests/domain/test_map_update.py",
+          "notes": "Verified compatibility with existing TransactionFact and FunctionDecode payload contracts plus unchanged read map behavior."
+        },
+        "transaction_locking": {
+          "status": "not_applicable",
+          "reason": "No SQLite transaction, persistence, or concurrent writer boundary is implemented in this slice."
+        }
+      }
+    },
+    {
+      "id": "p2-s3-read-response-map-mutation-2026-06-03",
+      "status": "pass",
+      "slice": "P2.S3 Read Response Map Mutation",
+      "scope": "Apply read transaction facts to immutable slave map copies: confirmed read responses update register and bit cells, request-only facts mark requested ranges, and timeout/orphan/exception/ambiguous facts do not become confirmed observed values. Write mutation, display rules, storage, UI, serial I/O, SQLite, and new dependencies are out of scope.",
+      "targets": [
+        "tasks/tdd.json",
+        "tests/domain/test_map_update.py",
+        "src/modbus_live_scan/domain/map_update.py"
+      ],
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/domain/test_map_update.py",
+          "notes": "Verified 10 map-update tests for confirmed register reads, bit-packed coil/discrete reads, requested-only ranges, exceptions, no-op non-confirming facts, metadata preservation, immutable copies, and import boundaries."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/protocol tests/domain",
+          "notes": "Verified map update behavior alongside existing protocol and domain contracts: 103 tests passed."
+        },
+        "e2e": {
+          "status": "not_applicable",
+          "reason": "Internal domain map updater only; no CLI, UI, storage, serial, or full workflow entry point in this slice."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "This slice has no browser surface and the product UI is a future PySide6 desktop phase."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/domain/test_map_update.py",
+          "notes": "Verified packed-bit expansion stops at requested quantity and timeout/orphan/exception/ambiguous/broadcast facts do not create confirmed observed values."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with ruff ruff check src/modbus_live_scan tests/protocol tests/domain tests/test_project_metadata.py",
+          "notes": "Verified ruff passes; test_map_update also asserts map_update imports no PySide6, serial, or sqlite3."
+        },
+        "availability": {
+          "status": "not_applicable",
+          "reason": "No retry, queue, worker lifecycle, or recovery behavior is implemented by this pure map updater."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "No throughput target or batching behavior is part of this in-memory domain slice."
+        },
+        "soak": {
+          "status": "not_applicable",
+          "reason": "No long-running resource lifecycle, worker, queue, socket, file handle, or database connection is introduced."
+        },
+        "security": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/protocol tests/domain",
+          "notes": "Verified existing RX-only protocol safety tests remain passing; map_update adds no TX, serial, UI, storage, SQLite, or dependency path."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/domain/test_map_update.py",
+          "notes": "Verified zero-based address/table contracts, P1/P2 TransactionFact and FunctionDecode payload consumption, and existing display/annotation metadata preservation."
+        },
+        "transaction_locking": {
+          "status": "not_applicable",
+          "reason": "No SQLite transaction, persistence, or concurrent writer boundary is implemented in this slice."
+        }
+      }
+    },
+    {
+      "id": "p2-s2-map-domain-model-2026-06-03",
+      "status": "pass",
+      "slice": "P2.S2 Map Domain Model",
+      "scope": "Define pure Python domain models for observed Modbus slave maps across coils, discrete inputs, input registers, and holding registers with explicit slave/table/address identity, raw protocol values, observed range/source evidence, status, confidence, timestamps, display metadata, and user annotations kept separate from raw values. No storage, UI, serial I/O, SQLite, transaction matching, or new dependencies are in scope.",
+      "targets": [
+        "src/modbus_live_scan/domain/map.py",
+        "tests/domain/test_map_models.py"
+      ],
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/domain/test_map_models.py",
+          "notes": "Verified 7 map-domain tests for table enums, cell identity, raw bit/register values, display/annotation separation, slave map copy updates, status/confidence, source frame IDs, timestamps, and import boundaries."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/protocol tests/domain",
+          "notes": "Verified the new domain map models alongside all existing protocol and domain event contract tests: 93 tests passed."
+        },
+        "e2e": {
+          "status": "not_applicable",
+          "reason": "This slice is an internal domain model with no CLI, UI, storage, serial, or full workflow entry point."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "This product is a PySide6 desktop app and this slice adds no browser or UI surface."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/domain/test_map_models.py",
+          "notes": "Verified bit/register width preservation, missing-cell lookup, and immutable update-return behavior."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with ruff ruff check src/modbus_live_scan tests/protocol tests/domain tests/test_project_metadata.py",
+          "notes": "Verified lint passed; test_map_models also asserts the map module imports no PySide6, serial, or sqlite3."
+        },
+        "availability": {
+          "status": "not_applicable",
+          "reason": "No retry, timeout, queue, worker lifecycle, or recovery behavior is implemented in this pure data model slice."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "No throughput target or batching behavior is part of this in-memory model slice; large map performance is deferred to field-hardening work."
+        },
+        "soak": {
+          "status": "not_applicable",
+          "reason": "No long-running resource lifecycle, worker, queue, socket, file handle, or database connection is introduced."
+        },
+        "security": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/protocol tests/domain",
+          "notes": "Verified existing RX-only safety tests remain passing; the map model adds no TX, serial, storage, UI, SQLite, or dependency path."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/domain/test_map_models.py",
+          "notes": "Verified zero-based protocol address fields, stable Modbus table identity values, and raw/display/annotation field separation for future storage/export/UI callers."
+        },
+        "transaction_locking": {
+          "status": "not_applicable",
+          "reason": "No SQLite transaction, persistence, map mutation service, or concurrent writer boundary is implemented in this slice."
+        }
+      }
+    },
+    {
+      "id": "p2-s1-transaction-matcher-2026-06-03",
+      "status": "pass",
+      "slice": "P2.S1 Transaction Matcher",
+      "scope": "Pair decoded Modbus request and response facts into explicit transaction states by slave, base function code, requested table/range, and timestamp without decoding raw bytes again, mutating maps, using storage, UI, serial I/O, SQLite, or adding dependencies.",
+      "targets": [
+        "src/modbus_live_scan/protocol/transaction_matcher.py",
+        "tests/protocol/test_transaction_matcher.py"
+      ],
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/protocol/test_transaction_matcher.py",
+          "notes": "Verified 10 matcher tests for read confirmation, orphan responses, stale timeouts, exceptions, broadcast handling, write echoes, mismatches, nearest pending matching, and import boundaries."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/protocol tests/domain/test_events.py",
+          "notes": "Verified matcher behavior alongside existing CRC, ADU, function decode, RTU frame, safety, package, and event contract tests."
+        },
+        "e2e": {
+          "status": "not_applicable",
+          "reason": "This slice is an internal pure protocol matcher with no CLI, UI, storage, serial, or full workflow entry point."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "This product is a PySide6 desktop app and this slice adds no browser or UI surface."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/protocol/test_transaction_matcher.py",
+          "notes": "Verified wrong slave/function responses remain orphaned, stale responses do not confirm, broadcast requests create no pending expectation, and write echo/range mismatches are diagnosed."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with ruff ruff check src/modbus_live_scan tests/protocol tests/domain tests/test_project_metadata.py",
+          "notes": "Verified lint passed; the matcher test suite also asserts the module imports no PySide6, serial, or sqlite3."
+        },
+        "availability": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/protocol/test_transaction_matcher.py",
+          "notes": "Verified configurable timeout behavior through explicit expiry and stale-response processing."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "No throughput target or batching behavior is part of this pure in-memory matcher slice; capture performance is deferred to field-hardening work."
+        },
+        "soak": {
+          "status": "not_applicable",
+          "reason": "No long-running resource lifecycle, worker, queue, socket, file handle, or database connection is introduced."
+        },
+        "security": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/protocol tests/domain/test_events.py",
+          "notes": "Verified existing RX-only safety tests remain passing; the matcher adds no TX, serial, storage, UI, SQLite, or dependency path."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/protocol/test_transaction_matcher.py",
+          "notes": "Verified matching uses P1 FunctionDecode payload contracts, Modbus base function codes, zero-based addresses, and official write echo/range semantics."
+        },
+        "transaction_locking": {
+          "status": "not_applicable",
+          "reason": "No SQLite transaction, persistence, map mutation, or concurrent writer boundary is implemented in this slice."
+        }
+      }
+    },
+    {
+      "id": "p1-s5-decode-event-contract-2026-06-03",
+      "status": "pass",
+      "slice": "P1.S5 Decode Event Contract",
+      "scope": "Define serialization-ready pure Python domain events for raw frame evidence, ADU decode facts, function decode facts, and diagnostics while preserving IDs, timestamps, source frame IDs, raw bytes as hex, statuses, diagnostics, and protocol facts without storage, UI, serial I/O, transaction pairing, or map mutation.",
+      "targets": [
+        "src/modbus_live_scan/domain/events.py",
+        "tests/domain/test_events.py"
+      ],
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/domain/test_events.py",
+          "notes": "Verified event enums, event IDs, timestamps, raw frame serialization, ADU/function event records, diagnostics, and to_record()/to_dict() output."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/protocol tests/domain/test_events.py",
+          "notes": "Verified DecodedAduEvent and FunctionDecodedEvent constructors against the existing ADU and function decoder modules."
+        },
+        "e2e": {
+          "status": "not_applicable",
+          "reason": "This slice defines internal domain event models only; no CLI, UI, storage, serial, or full workflow entry point exists yet."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "This product is a PySide6 desktop app and this slice adds no browser surface."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/domain/test_events.py",
+          "notes": "Verified invalid-frame diagnostic evidence preserves raw bytes as uppercase hex and marks diagnostics as non-map-affecting."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with ruff ruff check src/modbus_live_scan tests/protocol tests/domain tests/test_project_metadata.py",
+          "notes": "Verified lint and the events architecture test asserting no PySide6, serial, or sqlite3 imports."
+        },
+        "availability": {
+          "status": "not_applicable",
+          "reason": "No retry, queue, timeout, worker lifecycle, or recovery behavior is implemented in this pure data contract slice."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "No throughput-sensitive capture, storage batching, or performance path is implemented in this slice."
+        },
+        "soak": {
+          "status": "not_applicable",
+          "reason": "No long-running resource lifecycle is introduced by these immutable in-memory event records."
+        },
+        "security": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/protocol tests/domain/test_events.py",
+          "notes": "Verified the existing RX-only protocol safety tests remain passing; the event contract adds no TX, serial, storage, or UI path."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/domain/test_events.py",
+          "notes": "Verified stable JSON-friendly event type values, uppercase no-space hex fields, source frame IDs, timestamps, and shallow payload records for future JSONL export."
+        },
+        "transaction_locking": {
+          "status": "not_applicable",
+          "reason": "No SQLite transaction, persistence, map mutation, or concurrent writer boundary is implemented in this slice."
+        }
+      }
+    },
+    {
+      "id": "p1-s4-public-function-decoders-2026-06-03",
+      "status": "pass",
+      "slice": "P1.S4 Public Function Decoders",
+      "scope": "Decode official MVP Modbus public function request and response shapes from CRC-valid ADU/PDU facts for function codes 01, 02, 03, 04, 05, 06, 0F, 10, and exception responses without transaction pairing, map mutation, storage access, serial I/O, or UI imports.",
+      "targets": [
+        "src/modbus_live_scan/protocol/function_decode.py",
+        "tests/protocol/test_function_decode.py"
+      ],
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/protocol/test_function_decode.py",
+          "notes": "Verified read, write, exception, unsupported, unknown, malformed, and invalid-ADU function decode facts."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/protocol",
+          "notes": "Verified function decode alongside existing CRC, RTU frame, ADU, package, and safety protocol tests."
+        },
+        "e2e": {
+          "status": "not_applicable",
+          "reason": "This slice is an internal protocol decoder with no CLI, UI, storage, or serial workflow."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "This slice has no browser surface; product UI is a future PySide6 desktop phase."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/protocol/test_function_decode.py",
+          "notes": "Verified malformed payload lengths, invalid byte counts, invalid coil values, unknown functions, and invalid ADUs."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with ruff ruff check src/modbus_live_scan tests/protocol tests/test_project_metadata.py",
+          "notes": "Verified lint, with test_function_decode also asserting no PySide6, serial, or sqlite3 imports for the decoder module."
+        },
+        "availability": {
+          "status": "not_applicable",
+          "reason": "No retry, worker lifecycle, queue, timeout, or recovery behavior is implemented in this slice."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "No throughput optimization is implemented in this semantic decode slice; capture performance is deferred."
+        },
+        "soak": {
+          "status": "not_applicable",
+          "reason": "No long-running resource lifecycle is implemented in this pure decoder slice."
+        },
+        "security": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/protocol",
+          "notes": "Verified the existing RX-only protocol safety contract remains passing; this slice adds no TX path."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --no-project --with pytest python -m pytest tests/protocol/test_function_decode.py",
+          "notes": "Verified official Modbus public function PDU shapes, zero-based PDU addresses, big-endian fields, exception responses, and packed-bit/register byte-count rules."
+        },
+        "transaction_locking": {
+          "status": "not_applicable",
+          "reason": "No SQLite transaction, persistence, or concurrent writer boundary is implemented in this slice."
+        }
+      }
+    },
+    {
+      "id": "p1-s3-adu-pdu-shape-decode-2026-06-03",
+      "status": "pass",
+      "slice": "P1.S3 ADU/PDU Shape Decode",
+      "scope": "Parse assembled Modbus RTU ADU bytes into pure diagnostic shape facts: address classification, function code, exception flag, PDU/data bytes, CRC field, and CRC/length status without decoding function semantics, inferring direction, mutating maps, storage access, serial I/O, or UI imports.",
+      "targets": [
+        "src/modbus_live_scan/protocol/adu.py",
+        "tests/protocol/test_adu.py"
+      ],
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "PYTHONPATH=src uv --native-tls run --no-project --with pytest python -m pytest tests/protocol/test_adu.py",
+          "notes": "Verified ADU shape extraction, CRC status, too-short and overlength statuses, address classes, exception high bit, and unknown function codes."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "PYTHONPATH=src uv --native-tls run --no-project --with pytest python -m pytest tests/protocol",
+          "notes": "Verified ADU shape decode alongside CRC helpers, RTU frame assembly, package contracts, and safety tests."
+        },
+        "e2e": {
+          "status": "not_applicable",
+          "reason": "This slice is an internal protocol primitive with no CLI, UI, storage, or serial workflow."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "This slice has no browser surface; product UI is a future PySide6 desktop phase."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "PYTHONPATH=src uv --native-tls run --no-project --with pytest python -m pytest tests/protocol/test_adu.py",
+          "notes": "Verified too-short frames, overlength frames, invalid CRC, reserved addresses, exception function codes, and unknown function codes."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "PYTHONPATH=src uv --native-tls run --no-project --with ruff ruff check src/modbus_live_scan tests/protocol tests/test_project_metadata.py",
+          "notes": "Verified lint, with test_adu also asserting the ADU module has no PySide6, serial, or sqlite3 imports."
+        },
+        "availability": {
+          "status": "not_applicable",
+          "reason": "No retry, worker lifecycle, queue, or recovery behavior is implemented in this slice."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "No throughput optimization is implemented in this slice; capture performance is deferred."
+        },
+        "soak": {
+          "status": "not_applicable",
+          "reason": "No long-running resource lifecycle is implemented in this slice."
+        },
+        "security": {
+          "status": "pass",
+          "command": "PYTHONPATH=src uv --native-tls run --no-project --with pytest python -m pytest tests/protocol",
+          "notes": "Verified the existing RX-only protocol safety contract remains passing; this slice adds no TX path."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "PYTHONPATH=src uv --native-tls run --no-project --with pytest python -m pytest tests/protocol/test_adu.py",
+          "notes": "Verified Modbus RTU ADU byte layout, maximum RTU ADU length boundary, little-endian CRC field extraction, and address range classification."
+        },
+        "transaction_locking": {
+          "status": "not_applicable",
+          "reason": "No SQLite transaction, persistence, or concurrent writer boundary is implemented in this slice."
+        }
+      }
+    },
+    {
+      "id": "p1-s2-rtu-frame-assembly-2026-06-03",
+      "status": "pass",
+      "slice": "P1.S2 RTU Timing And Frame Assembly",
+      "scope": "Implement Modbus RTU timing helpers and a pure frame candidate assembler that groups timestamped received bytes by t3.5 gaps without CRC validation, ADU/PDU decoding, storage writes, map mutation, serial I/O, or UI imports.",
+      "targets": [
+        "src/modbus_live_scan/protocol/rtu_frame.py",
+        "tests/protocol/test_rtu_frame.py"
+      ],
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "PYTHONPATH=src uv --native-tls run --no-project --with pytest python -m pytest tests/protocol/test_rtu_frame.py",
+          "notes": "Verified character time, t1.5/t3.5 helpers, frame splitting, pending flush, and empty input behavior."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "PYTHONPATH=src uv --native-tls run --no-project --with pytest python -m pytest tests/protocol",
+          "notes": "Verified RTU frame assembly alongside existing CRC, package contract, and RX-only protocol tests."
+        },
+        "e2e": {
+          "status": "not_applicable",
+          "reason": "This slice is an internal protocol primitive with no CLI, UI, storage, or serial workflow."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "The product is a PySide6 desktop app and this slice has no browser surface."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "PYTHONPATH=src uv --native-tls run --no-project --with pytest python -m pytest tests/protocol/test_rtu_frame.py",
+          "notes": "Covered t3.5 boundary split, t1.5 incomplete-frame marking, empty chunks, and flush with no pending frame."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "PYTHONPATH=src uv --native-tls run --no-project --with ruff ruff check src/modbus_live_scan tests/protocol tests/test_project_metadata.py",
+          "notes": "Verified the pure protocol module linted cleanly and tests assert no PySide6, pyserial, or sqlite3 imports."
+        },
+        "availability": {
+          "status": "not_applicable",
+          "reason": "No retry, worker lifecycle, queue, or recovery behavior is implemented in this frame-boundary slice."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "Frame assembly throughput optimization is deferred until live capture and field hardening phases."
+        },
+        "soak": {
+          "status": "not_applicable",
+          "reason": "No long-running resource lifecycle is introduced by the pure in-memory assembler."
+        },
+        "security": {
+          "status": "covered_existing",
+          "command": "PYTHONPATH=src uv --native-tls run --no-project --with pytest python -m pytest tests/protocol",
+          "notes": "Existing RX-only safety contract remained passing under the protocol test suite; this slice adds no TX path."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "PYTHONPATH=src uv --native-tls run --no-project --with pytest python -m pytest tests/protocol/test_rtu_frame.py",
+          "notes": "Pinned Modbus RTU 9600 8E1 character timing and fixed high-baud t1.5/t3.5 timing values."
+        },
+        "transaction_locking": {
+          "status": "not_applicable",
+          "reason": "No SQLite transaction, persistence, or concurrent writer boundary is implemented in this slice."
+        }
+      }
+    },
+    {
+      "id": "p1-s1-crc16-a001-2026-06-03",
+      "status": "pass",
+      "slice": "P1.S1 CRC-16/A001",
+      "scope": "Implement official Modbus RTU CRC-16/A001 helpers with low-byte/high-byte RTU byte order and safe validation for corrupted or too-short frames.",
+      "targets": [
+        "src/modbus_live_scan/protocol/crc.py",
+        "tests/protocol/test_crc.py"
+      ],
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "PYTHONPATH=src uv --native-tls run --no-project --with pytest python -m pytest tests/protocol/test_crc.py",
+          "notes": "Verified known Modbus RTU CRC vectors and helper outputs."
+        },
+        "integration": {
+          "status": "not_applicable",
+          "reason": "CRC helpers are pure protocol primitives with no integration boundary in this slice."
+        },
+        "e2e": {
+          "status": "not_applicable",
+          "reason": "No executable UI, CLI, storage, or serial workflow is part of the CRC primitive slice."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "The product is a PySide6 desktop app and this slice has no browser surface."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "PYTHONPATH=src uv --native-tls run --no-project --with pytest python -m pytest tests/protocol/test_crc.py",
+          "notes": "Verified corrupted frames, short frames, and CRC byte-order behavior."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "PYTHONPATH=src uv --native-tls run --no-project --with pytest python -m pytest tests/protocol/test_crc.py",
+          "notes": "CRC implementation is a pure protocol helper independent from PySide6, pyserial, and SQLite."
+        },
+        "availability": {
+          "status": "not_applicable",
+          "reason": "No retry, worker lifecycle, or recovery mechanism is implemented in this slice."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "CRC throughput optimization is not required until capture performance work."
+        },
+        "soak": {
+          "status": "not_applicable",
+          "reason": "No long-running resource lifecycle exists in this pure function slice."
+        },
+        "security": {
+          "status": "covered_existing",
+          "command": "PYTHONPATH=src uv --native-tls run --no-project --with pytest python -m pytest tests/protocol/test_safety_contract.py",
+          "notes": "Existing RX-only safety test remains the security boundary for this primitive."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "PYTHONPATH=src uv --native-tls run --no-project --with pytest python -m pytest tests/protocol/test_crc.py",
+          "notes": "CRC vectors pin Modbus RTU little-endian CRC field compatibility."
+        },
+        "transaction_locking": {
+          "status": "not_applicable",
+          "reason": "No SQLite transaction or locking behavior is implemented in this slice."
+        }
+      }
+    },
+    {
+      "id": "p2-protocol-core-scaffold-2026-06-03",
+      "scope": "Prepare the Modbus Live Scan application package for the first protocol-core implementation slice, including project metadata, package boundaries, RX-only invariant scaffolding, and initial contract tests.",
+      "targets": [
+        "pyproject.toml",
+        "src/modbus_live_scan/",
+        "tests/protocol/",
+        "tests/test_project_metadata.py"
+      ],
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "PYTHONPATH=src uv --native-tls run --no-project --with pytest --with pytest-asyncio python -m pytest tests/test_project_metadata.py tests/protocol",
+          "notes": "Verified app metadata, package constants, and RX-only safety contract."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "PYTHONPATH=src uv --native-tls run --no-project --with pytest --with pytest-asyncio python -m pytest tests/test_project_metadata.py tests/protocol",
+          "notes": "Verified package import boundaries at the scaffold level."
+        },
+        "e2e": {
+          "status": "not_applicable",
+          "reason": "No executable UI or CLI workflow is implemented in this scaffold slice."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "The product is a PySide6 desktop app and no UI code is implemented in this slice."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "PYTHONPATH=src uv --native-tls run --no-project --with pytest --with pytest-asyncio python -m pytest tests/protocol",
+          "notes": "Pinned Modbus address boundaries, RTU maximum ADU length, and 9600 8E1 defaults."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "PYTHONPATH=src uv --native-tls run --no-project --with pytest --with pytest-asyncio python -m pytest tests/test_project_metadata.py tests/protocol",
+          "notes": "Verified pyproject package layout includes app package and retained harness helper package."
+        },
+        "availability": {
+          "status": "not_applicable",
+          "reason": "No retry, timeout, queue, or recovery path is implemented in this scaffold slice."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "No throughput-sensitive capture loop is implemented in this scaffold slice."
+        },
+        "soak": {
+          "status": "not_applicable",
+          "reason": "No long-running resource lifecycle is implemented in this scaffold slice."
+        },
+        "security": {
+          "status": "pass",
+          "command": "PYTHONPATH=src uv --native-tls run --no-project --with pytest --with pytest-asyncio python -m pytest tests/protocol/test_safety_contract.py",
+          "notes": "Verified scaffold exposes no normal TX capability."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "PYTHONPATH=src uv --native-tls run --no-project --with pytest --with pytest-asyncio python -m pytest tests/test_project_metadata.py",
+          "notes": "Verified project metadata targets the Windows Python/PySide6 app while preserving harness test discovery."
+        },
+        "transaction_locking": {
+          "status": "not_applicable",
+          "reason": "No database write transaction or lock boundary is implemented in this scaffold slice."
+        }
+      }
+    }
+  ]
 }

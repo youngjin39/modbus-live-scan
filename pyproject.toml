@@ -1,16 +1,15 @@
 [project]
-name = "mir-harness"
-version = "0.3.0"
-description = "claude-codex-harness — public template for Claude Code + Codex teams"
+name = "modbus-live-scan"
+version = "0.1.0"
+description = "Windows PySide6 passive Modbus RTU live scanner for UART-to-RS485 observation"
 readme = "README.md"
 license = {file = "LICENSE"}
 requires-python = ">=3.12"
-authors = [{name = "Mir Harness Contributors"}]
+authors = [{name = "Modbus Live Scan Contributors"}]
 
-# Runtime dependencies for the memory engine.
-# Heavy deps (pydantic, pynacl, mcp, etc.) are not required here — the
-# template ships only the memory + migrate surface.
 dependencies = [
+    "PySide6>=6.7,<7",
+    "pyserial>=3.5,<4",
     "httpx>=0.27,<1",
     "sqlite-vec>=0.1.9,<0.2",
     "markdown-it-py>=3.0,<4",
@@ -24,6 +23,7 @@ dev = [
 ]
 
 [project.scripts]
+modbus-live-scan = "modbus_live_scan.app.__main__:main"
 mir = "mir.cli.__main__:main"
 
 [project.entry-points."mir.embedding_backends"]
@@ -34,10 +34,7 @@ requires = ["hatchling>=1.24"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/mir"]
-
-[tool.hatch.build.targets.wheel.force-include]
-"src/mir/core/engine/memory/migrations" = "mir/core/engine/memory/migrations"
+packages = ["src/modbus_live_scan", "src/mir"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "tools"]

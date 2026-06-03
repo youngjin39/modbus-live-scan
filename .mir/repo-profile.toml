@@ -1,0 +1,75 @@
+slug = "modbus-live-scan"
+display_name = "Modbus Live Scan"
+repository_type = "code_app"
+workspace_path = "C:/code_project/Modbus_Live_Scane"
+
+[product]
+summary = "Live Modbus RTU scanner for UART-to-RS485 traffic observation and register map discovery."
+primary_user = "Engineer or technician inspecting Modbus RTU devices from a Windows PC."
+
+[runtime]
+os = "Windows"
+language = "Python"
+ui_toolkit = "PySide6"
+storage = "SQLite"
+serial_library = "pyserial"
+package_target = "PyInstaller"
+
+[hardware]
+transport = "UART-to-RS485 adapter"
+adapter_model = "generic"
+protocol = "Modbus RTU"
+initial_mode = "passive observation before active polling"
+
+[serial_defaults]
+baud_rate = 9600
+data_bits = 8
+parity = "even"
+stop_bits = 1
+settings_persisted = true
+
+[planning]
+current_phase = "ready for development execution"
+next_slice = "P1.S2 RTU Timing And Frame Assembly"
+
+[storage]
+database_scope = "one_sqlite_database_per_project"
+map_export = "csv"
+log_export = "jsonl"
+annotations = "sqlite_first_device_profile_export_import_later"
+
+[harness]
+orchestration_profile = "standard"
+requires_design_first = true
+requires_tdd_ledger = true
+removed_specialists = ["pipeline-validator", "ontology-validator", "template-sync-validator"]
+active_focus = ["protocol", "capture", "storage", "export", "ui", "safety"]
+
+[paths]
+planned_code_paths = ["src/modbus_live_scan"]
+planned_test_paths = ["tests/protocol", "tests/storage", "tests/export", "tests/ui", "tests/integration"]
+evidence_docs = [
+  "DESIGN.md",
+  "docs/product/product-direction.md",
+  "docs/product/program-design.md",
+  "docs/product/concrete-program-design.md",
+  "docs/product/mvp-roadmap.md",
+  "docs/development/phase-slice-plan.md",
+  "docs/development/design-phase-tdd-completion.md",
+  "docs/development/development-start-plan.md",
+  "docs/development/implementation-phase-tdd-matrix.md",
+  "docs/development/tdd-strategy.md",
+  "docs/development/design-slides.md",
+  "docs/development/slice-backlog.md",
+  "docs/architecture/implementation-structure.md",
+  "docs/architecture/module-blueprints.md",
+  "docs/architecture/data-flow-and-state-model.md",
+  "docs/architecture/sqlite-schema-plan.md",
+  "docs/architecture/jsonl-log-schemas.md",
+  "docs/ui/workflows-and-wireframes.md",
+  "docs/ui/ui-ux-design-system.md",
+  "docs/references/ui-ux-design-guides.md",
+  "docs/references/awesome-design-md-analysis.md",
+  "docs/harness/project-harness-profile.md",
+  "tasks/handoffs/development-start-handoff-2026-06-03.md"
+]
