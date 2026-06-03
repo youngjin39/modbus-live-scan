@@ -22,6 +22,23 @@ def test_pyinstaller_spec_targets_app_and_bundles_required_data_files():
     ) == (True, True, True, True, True, True)
 
 
+def test_onefile_pyinstaller_spec_targets_single_executable():
+    spec_path = Path("packaging/windows/modbus-live-scan-onefile.spec")
+    source = spec_path.read_text(encoding="utf-8").replace("\\", "/")
+
+    assert (
+        "src/modbus_live_scan/app/__main__.py" in source,
+        "name='modbus-live-scan-onefile'" in source
+        or 'name="modbus-live-scan-onefile"' in source,
+        "a.binaries" in source,
+        "a.zipfiles" in source,
+        "a.datas" in source,
+        "COLLECT(" not in source,
+        "src/modbus_live_scan/storage/migrations/*.sql" in source,
+        "docs/hardware/rx-only-wiring-guide.md" in source,
+    ) == (True, True, True, True, True, True, True, True)
+
+
 def test_packaging_smoke_creates_project_db_and_exports_csv_and_jsonl(tmp_path):
     from modbus_live_scan.app.packaging_smoke import run_packaging_smoke
 

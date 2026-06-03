@@ -166,8 +166,8 @@ The first implementation should be built in this order:
 Implementation changes should keep tests close to the affected module and run
 the relevant protocol, storage, capture, export, and UI regressions before
 release.
-The full phase and slice breakdown is maintained in
-[Phase And Slice Implementation Plan](../development/phase-slice-plan.md).
+The implemented module structure is summarized in
+[Implementation Structure](../architecture/implementation-structure.md).
 
 ## Acceptance Criteria
 

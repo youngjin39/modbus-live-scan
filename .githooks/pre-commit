@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+
+if command -v pwsh >/dev/null 2>&1; then
+  pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/pre_commit_checks.ps1
+elif command -v powershell.exe >/dev/null 2>&1; then
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/pre_commit_checks.ps1
+else
+  echo "PowerShell is required for this pre-commit hook." >&2
+  exit 1
+fi

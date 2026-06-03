@@ -1,6 +1,6 @@
 ---
 title: Module Blueprints
-keywords: [bluebricks, modules, architecture, implementation]
+keywords: [blueprints, modules, architecture, implementation]
 related: [docs/product/program-design.md, docs/architecture/implementation-structure.md]
 created: 2026-06-03
 last_used: 2026-06-03

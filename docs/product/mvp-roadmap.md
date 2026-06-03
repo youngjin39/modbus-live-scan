@@ -8,9 +8,8 @@ last_used: 2026-06-03
 
 # MVP Roadmap
 
-This roadmap defines the MVP phase goals. The detailed implementation breakdown
-lives in [Phase And Slice Implementation Plan](../development/phase-slice-plan.md)
-and [Slice Backlog](../development/slice-backlog.md).
+This roadmap defines the MVP phase goals. The implemented module structure is
+summarized in [Implementation Structure](../architecture/implementation-structure.md).
 
 ## Phase 1 - Protocol Core
 

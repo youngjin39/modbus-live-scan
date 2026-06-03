@@ -55,6 +55,26 @@ Build a Windows PyInstaller bundle:
 uv run --with pyinstaller pyinstaller --noconfirm --clean packaging/windows/modbus-live-scan.spec
 ```
 
+Build a one-file executable and run the smoke check:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build_onefile.ps1
+```
+
+The one-file executable is written to:
+
+```text
+dist\modbus-live-scan-onefile.exe
+```
+
+Install the tracked pre-commit hook:
+
+```powershell
+git config core.hooksPath .githooks
+```
+
+The hook runs lint, tests, wheel build, one-file build, and smoke verification.
+
 ## Design Documents
 
 - [DESIGN.md](DESIGN.md)
