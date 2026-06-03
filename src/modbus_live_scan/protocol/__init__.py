@@ -1,0 +1,19 @@
+"""Protocol constants and Modbus RTU decoding primitives."""
+
+from modbus_live_scan.protocol.constants import (
+    DEFAULT_SERIAL_PROFILE,
+    MODBUS_BROADCAST_ADDRESS,
+    MODBUS_RESERVED_ADDRESS_MIN,
+    MODBUS_RTU_MAX_ADU_LENGTH,
+    MODBUS_SLAVE_ADDRESS_MAX,
+    MODBUS_SLAVE_ADDRESS_MIN,
+)
+
+__all__ = [
+    "DEFAULT_SERIAL_PROFILE",
+    "MODBUS_BROADCAST_ADDRESS",
+    "MODBUS_RESERVED_ADDRESS_MIN",
+    "MODBUS_RTU_MAX_ADU_LENGTH",
+    "MODBUS_SLAVE_ADDRESS_MAX",
+    "MODBUS_SLAVE_ADDRESS_MIN",
+]
