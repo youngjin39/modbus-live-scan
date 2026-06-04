@@ -58,6 +58,16 @@ jobs:
           uv --native-tls run --with pyinstaller python -m PyInstaller --noconfirm --clean
           packaging/windows/modbus-live-scan.spec
 
+      - name: Sign Windows executable
+        shell: pwsh
+        env:
+          WINDOWS_SIGNING_CERT_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_CERT_PFX_BASE64 }}
+          WINDOWS_SIGNING_CERT_PASSWORD: ${{ secrets.WINDOWS_SIGNING_CERT_PASSWORD }}
+          WINDOWS_SIGNING_TIMESTAMP_URL: ${{ vars.WINDOWS_SIGNING_TIMESTAMP_URL }}
+        run: >
+          ./scripts/sign_windows_bundle.ps1
+          -FilePath dist/modbus-live-scan/modbus-live-scan.exe
+
       - name: Upload wheel
         uses: actions/upload-artifact@v7
         with:

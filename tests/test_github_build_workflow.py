@@ -73,14 +73,47 @@ def test_build_workflow_should_publish_build_artifacts_with_failure_on_missing_f
     ) == (True, True, True, True, True, True, True)
 
 
-def test_build_workflow_should_not_require_secrets_or_privileged_permissions():
+def test_build_workflow_should_sign_windows_executable_before_artifact_upload():
+    source = _workflow_source()
+    build_step = source.find("- name: Build Windows bundle")
+    sign_step = source.find("- name: Sign Windows executable")
+    upload_step = source.find("- name: Upload wheel")
+
+    assert (
+        build_step >= 0,
+        sign_step >= 0,
+        upload_step >= 0,
+        build_step < sign_step < upload_step,
+        "shell: pwsh" in source,
+        "./scripts/sign_windows_bundle.ps1" in source,
+        "-FilePath dist/modbus-live-scan/modbus-live-scan.exe" in source,
+    ) == (True, True, True, True, True, True, True)
+
+
+def test_build_workflow_should_use_signing_secrets_without_privileged_permissions():
+    source = _workflow_source()
+    lowered = source.lower()
+
+    assert (
+        "WINDOWS_SIGNING_CERT_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_CERT_PFX_BASE64 }}"
+        in source,
+        "WINDOWS_SIGNING_CERT_PASSWORD: ${{ secrets.WINDOWS_SIGNING_CERT_PASSWORD }}"
+        in source,
+        "WINDOWS_SIGNING_TIMESTAMP_URL: ${{ vars.WINDOWS_SIGNING_TIMESTAMP_URL }}" in source,
+        "contents: write" not in lowered,
+        "pull-requests: write" not in lowered,
+        "id-token: write" not in lowered,
+    ) == (True, True, True, True, True, True)
+
+
+def test_build_workflow_should_not_use_release_or_token_write_permissions():
     source = _workflow_source().lower()
 
     assert (
-        "secrets." not in source,
         "contents: write" not in source,
         "pull-requests: write" not in source,
         "id-token: write" not in source,
+        "gh release" not in source,
     ) == (True, True, True, True)
 
 

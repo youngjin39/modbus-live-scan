@@ -205,6 +205,83 @@
   },
   "changes": [
     {
+      "id": "p7-s4-windows-code-signing-automation-2026-06-05",
+      "status": "pass",
+      "state": "complete",
+      "slice": "P7.S4 Windows Code Signing Automation",
+      "scope": "Add GitHub Actions code-signing automation for the PyInstaller Windows executable using a base64 PFX signing certificate from GitHub Secrets, SHA-256 timestamped SignTool signing, post-signature verification, and artifact upload after signing without logging secret material or changing product runtime behavior.",
+      "targets": [
+        ".github/workflows/build.yml",
+        "scripts/sign_windows_bundle.ps1",
+        "tests/test_github_build_workflow.py",
+        "tests/test_windows_signing_script.py",
+        "docs/deployment/windows-code-signing.md",
+        "tasks/tdd.json",
+        "tasks/plan.md"
+      ],
+      "red_first": {
+        "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/test_github_build_workflow.py tests/test_windows_signing_script.py",
+        "result": "Failed before implementation with 6 failures: workflow lacked the Sign Windows executable step and signing secret wiring, and scripts/sign_windows_bundle.ps1 did not exist."
+      },
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/test_github_build_workflow.py tests/test_windows_signing_script.py",
+          "notes": "Verified 12 workflow/signing script contract tests covering signing step wiring, required secrets, SignTool options, signature verification, timestamp defaults, and temporary PFX cleanup."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/test_github_build_workflow.py tests/test_windows_signing_script.py tests/test_windows_packaging.py",
+          "notes": "Verified signing automation contracts alongside packaging tests: 17 tests passed."
+        },
+        "e2e": {
+          "status": "not_applicable",
+          "reason": "End-to-end signed executable launch requires a real code-signing certificate and GitHub Secrets. Local unsigned executable launch was attempted with .\\dist\\modbus-live-scan\\modbus-live-scan.exe --packaging-smoke .\\build\\signed-workflow-smoke and Windows Application Control blocked it, confirming the signing gate cannot be completed locally without certificate material."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "This slice changes GitHub Actions signing automation, not a browser surface."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/test_windows_signing_script.py",
+          "notes": "Verified signing script edge contracts; also executed Windows PowerShell missing-secret path and observed the expected WINDOWS_SIGNING_CERT_PFX_BASE64 failure."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras ruff check src/modbus_live_scan tests",
+          "notes": "Verified workflow/signing tests lint clean under the full product lint command and no product runtime source files are touched."
+        },
+        "availability": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/test_github_build_workflow.py",
+          "notes": "Verified artifact upload order is pinned after the Sign Windows executable step, so unsigned Windows bundle upload is not the default path."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "Code signing automation is not a product throughput-sensitive runtime path."
+        },
+        "soak": {
+          "status": "not_applicable",
+          "reason": "No long-running product resource lifecycle is changed."
+        },
+        "security": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/test_github_build_workflow.py tests/test_windows_signing_script.py",
+          "notes": "Verified signing secrets are consumed through environment variables, not echoed, no token write/OIDC permissions are requested, and the temporary PFX file is deleted."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "uv --native-tls build --wheel",
+          "notes": "Verified wheel build remains compatible after workflow/signing-script changes; PyInstaller bundle build also passed with python -m PyInstaller."
+        },
+        "transaction_locking": {
+          "status": "not_applicable",
+          "reason": "No database transaction, concurrent writer, migration, or lock boundary is touched."
+        }
+      }
+    },
+    {
       "id": "p7-s3-windows-actions-checkout-symlink-fix-2026-06-04",
       "status": "pass",
       "state": "complete",
