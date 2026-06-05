@@ -6,20 +6,29 @@
   ],
   "final_commit_sha_available": false,
   "final_commit_sha_note": "The pre-commit hook runs before Git creates the commit object, so the final commit SHA cannot be embedded in the same commit. Use source_staged_tree_hash to identify the staged source snapshot that produced this build.",
-  "generated_at_utc": "2026-06-05T14:07:22Z",
+  "generated_at_utc": "2026-06-05T14:54:02Z",
   "generated_by": "scripts/build_commit_artifacts.py",
-  "head_sha": "990b5971dcb77d2d3a70f0ab756a9589ee438b08",
-  "head_short_sha": "990b597",
+  "head_sha": "8d8942417bbe25a271e66bcda6af95da5187d9a9",
+  "head_short_sha": "8d89424",
   "hook": "pre-commit",
   "project": "modbus-live-scan",
   "source_staged_files": [
-    "scripts/build_commit_artifacts.py",
-    "scripts/git-hooks/pre-commit",
+    "src/modbus_live_scan/app/__main__.py",
+    "src/modbus_live_scan/app/ui_action_smoke.py",
+    "src/modbus_live_scan/ui/main_window.py",
     "tasks/plan.md",
     "tasks/tdd.json",
-    "tests/test_git_commit_build_hook.py"
+    "tests/test_windows_packaging.py",
+    "tests/ui/test_menu_action_wiring.py"
   ],
-  "source_staged_tree_hash": "1ffb3552a29e57b3e95aae1d1602c28a4a4c60bf",
-  "unstaged_files": [],
+  "source_staged_tree_hash": "2045a7f37f36c5b019d547cc44455e1efc994f7b",
+  "unstaged_files": [
+    "dist/modbus-live-scan/_internal/base_library.zip",
+    "dist/modbus-live-scan/_internal/libcrypto-3-x64.dll",
+    "dist/modbus-live-scan/_internal/libssl-3-x64.dll",
+    "dist/modbus-live-scan/build-info.json",
+    "dist/modbus-live-scan/modbus-live-scan.exe",
+    "dist/modbus_live_scan-0.1.0-py3-none-any.whl"
+  ],
   "version": "0.4.0"
 }

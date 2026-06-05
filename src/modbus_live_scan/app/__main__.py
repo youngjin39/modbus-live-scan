@@ -16,10 +16,18 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         help="Run deterministic packaging smoke output under DIR and exit.",
     )
+    parser.add_argument(
+        "--ui-action-smoke",
+        metavar="DIR",
+        type=Path,
+        help="Run deterministic GUI action smoke output under DIR and exit.",
+    )
     args = parser.parse_args(argv)
 
     if args.packaging_smoke is not None:
         return _run_packaging_smoke(args.packaging_smoke)
+    if args.ui_action_smoke is not None:
+        return _run_ui_action_smoke(args.ui_action_smoke)
 
     return _run_gui()
 
@@ -34,6 +42,20 @@ def _run_packaging_smoke(output_dir: Path) -> int:
         run_packaging_smoke(output_dir)
     except PackagingSmokeError as exc:
         print(f"Packaging smoke failed: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def _run_ui_action_smoke(output_dir: Path) -> int:
+    from modbus_live_scan.app.ui_action_smoke import (
+        UiActionSmokeError,
+        run_ui_action_smoke,
+    )
+
+    try:
+        run_ui_action_smoke(output_dir)
+    except UiActionSmokeError as exc:
+        print(f"UI action smoke failed: {exc}", file=sys.stderr)
         return 1
     return 0
 

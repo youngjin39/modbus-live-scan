@@ -205,6 +205,86 @@
   },
   "changes": [
     {
+      "id": "p7-s6-menu-shortcut-action-wiring-2026-06-05",
+      "status": "pass",
+      "state": "complete",
+      "slice": "P7.S6 Menu Shortcut Action Wiring",
+      "scope": "Wire existing PySide6 menu, toolbar, and shortcut actions to real project, export, close, refresh, and help behaviors; add deterministic UI action smoke coverage that exercises actual slots instead of only checking QAction metadata or triggered signals; keep RX-only behavior and existing layout structure unchanged.",
+      "targets": [
+        "src/modbus_live_scan/ui/main_window.py",
+        "src/modbus_live_scan/app/__main__.py",
+        "src/modbus_live_scan/app/ui_action_smoke.py",
+        "tests/ui/test_menu_action_wiring.py",
+        "tests/test_windows_packaging.py",
+        "tasks/tdd.json",
+        "tasks/plan.md"
+      ],
+      "red_first": {
+        "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/ui/test_menu_action_wiring.py tests/test_windows_packaging.py",
+        "result": "Failed before implementation with 8 failures: MainWindow lacked injectable file-dialog/help/port collaborators, visible menu actions were not wired or explicitly disabled, and --ui-action-smoke was not supported."
+      },
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/ui/test_menu_action_wiring.py",
+          "notes": "Verified 7 menu/action tests covering real QAction slots for project create/open/close, Ctrl+N/Ctrl+E/F5 keyboard execution, COM refresh, CSV/JSONL file writes, help opening, cancelled dialogs, disabled exports, repeated export lock safety, and explicit disabled placeholder actions."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/ui/test_menu_action_wiring.py tests/ui/test_app_shell.py tests/ui/test_accessibility_contract.py tests/ui/test_pixel_icon_smoke.py tests/ui/test_export_actions.py",
+          "notes": "Verified menu action wiring composes with existing app shell, accessibility, icon click, and export action contracts: 29 tests passed."
+        },
+        "e2e": {
+          "status": "pass",
+          "command": ".\\dist\\modbus-live-scan\\modbus-live-scan.exe --ui-action-smoke .\\build\\ui-action-smoke",
+          "notes": "Verified the rebuilt packaged executable exercised deterministic GUI slots and wrote ui-action-smoke.json with created_project=true, refreshed_port=COM7, map_csv_written=true, raw_jsonl_written=true, guide_opened=true, and closed_project=true."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "The product is a PySide6 desktop app, not a browser surface."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/ui/test_menu_action_wiring.py",
+          "notes": "Verified cancelled dialogs do not mutate project state, disabled export actions do not write files, and missing help paths report diagnostics instead of silently doing nothing."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras ruff check src/modbus_live_scan tests",
+          "notes": "Verified lint clean across src/modbus_live_scan and tests; UI wiring remains in the PySide6 app shell and no serial TX/write/transmit/send path is added."
+        },
+        "availability": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/ui/test_menu_action_wiring.py",
+          "notes": "Verified cancelled and missing-help flows surface status-bar diagnostics and do not crash the shell."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "Menu and shortcut actions are user-triggered UI commands and not throughput-sensitive runtime paths."
+        },
+        "soak": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/ui/test_menu_action_wiring.py",
+          "notes": "Verified repeated map CSV exports and close action leave the project database writeable and the shell in a closed state."
+        },
+        "security": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/ui/test_menu_action_wiring.py tests/protocol/test_safety_contract.py",
+          "notes": "Verified menu action wiring plus RX-only safety contract: 9 tests passed and no serial TX/write/transmit/send API is exposed."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/test_windows_packaging.py tests/ui/test_menu_action_wiring.py",
+          "notes": "Verified Windows packaging tests plus menu action wiring tests: 13 tests passed; wheel build and PyInstaller bundle build also passed."
+        },
+        "transaction_locking": {
+          "status": "pass",
+          "command": "$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/ui/test_menu_action_wiring.py",
+          "notes": "Verified repeated project create/export/close operations close SQLite connections by opening a new write transaction after the UI actions."
+        }
+      }
+    },
+    {
       "id": "p7-s5-git-commit-build-hook-2026-06-05",
       "status": "pass",
       "state": "complete",

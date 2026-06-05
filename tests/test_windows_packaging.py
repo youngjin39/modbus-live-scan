@@ -106,6 +106,26 @@ def test_app_entrypoint_packaging_smoke_mode_runs_without_gui_or_serial(tmp_path
     ) == (0, True, True, True, True)
 
 
+def test_app_entrypoint_ui_action_smoke_mode_exercises_gui_slots_without_serial(tmp_path):
+    from modbus_live_scan.app.__main__ import main
+
+    exit_code = main(["--ui-action-smoke", str(tmp_path)])
+    summary = json.loads((tmp_path / "ui-action-smoke.json").read_text(encoding="utf-8"))
+
+    assert (
+        exit_code,
+        (tmp_path / "ui-action-smoke.sqlite").exists(),
+        (tmp_path / "map.csv").exists(),
+        (tmp_path / "raw-events.jsonl").exists(),
+        summary["created_project"],
+        summary["refreshed_port"],
+        summary["map_csv_written"],
+        summary["raw_jsonl_written"],
+        summary["guide_opened"],
+        summary["closed_project"],
+    ) == (0, True, True, True, True, "COM7", True, True, True, True)
+
+
 def test_packaging_entry_modules_keep_safe_import_boundaries():
     entrypoint = importlib.import_module("modbus_live_scan.app.__main__")
     smoke = importlib.import_module("modbus_live_scan.app.packaging_smoke")

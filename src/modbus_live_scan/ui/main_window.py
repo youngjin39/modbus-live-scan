@@ -2,19 +2,97 @@
 
 from __future__ import annotations
 
+import sqlite3
+import sys
+from collections.abc import Callable
+from pathlib import Path
+from typing import Protocol
+
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from modbus_live_scan.app.application import (
     ProjectController,
     ProjectWorkspaceState,
 )
+from modbus_live_scan.capture.serial_profiles import PortProvider, discover_serial_ports
+from modbus_live_scan.export.csv_maps import MapExportSelection, export_selected_maps_csv
+from modbus_live_scan.export.jsonl_logs import export_raw_frame_events_jsonl
+from modbus_live_scan.storage.map_repository import MapRepository
+from modbus_live_scan.storage.session_repository import SessionRepository
 from modbus_live_scan.ui.pixel_icons import load_pixel_icon
 
 
+class MainWindowFileDialogs(Protocol):
+    def new_project_path(self, parent: QtWidgets.QWidget) -> Path | None: ...
+
+    def open_project_path(self, parent: QtWidgets.QWidget) -> Path | None: ...
+
+    def map_csv_export_path(self, parent: QtWidgets.QWidget) -> Path | None: ...
+
+    def raw_jsonl_export_path(self, parent: QtWidgets.QWidget) -> Path | None: ...
+
+
+type HelpOpener = Callable[[Path], bool]
+
+
+class QtFileDialogs:
+    def new_project_path(self, parent: QtWidgets.QWidget) -> Path | None:
+        return _selected_path(
+            QtWidgets.QFileDialog.getSaveFileName(
+                parent,
+                "New Project",
+                "",
+                "SQLite project (*.sqlite *.db);;All files (*)",
+            )
+        )
+
+    def open_project_path(self, parent: QtWidgets.QWidget) -> Path | None:
+        return _selected_path(
+            QtWidgets.QFileDialog.getOpenFileName(
+                parent,
+                "Open Project",
+                "",
+                "SQLite project (*.sqlite *.db);;All files (*)",
+            )
+        )
+
+    def map_csv_export_path(self, parent: QtWidgets.QWidget) -> Path | None:
+        return _selected_path(
+            QtWidgets.QFileDialog.getSaveFileName(
+                parent,
+                "Export Map CSV",
+                "map.csv",
+                "CSV (*.csv);;All files (*)",
+            )
+        )
+
+    def raw_jsonl_export_path(self, parent: QtWidgets.QWidget) -> Path | None:
+        return _selected_path(
+            QtWidgets.QFileDialog.getSaveFileName(
+                parent,
+                "Export Raw JSONL",
+                "raw-events.jsonl",
+                "JSONL (*.jsonl);;All files (*)",
+            )
+        )
+
+
 class MainWindow(QtWidgets.QMainWindow):
-    def __init__(self, project_controller: ProjectController) -> None:
+    def __init__(
+        self,
+        project_controller: ProjectController,
+        *,
+        file_dialogs: MainWindowFileDialogs | None = None,
+        port_provider: PortProvider | None = None,
+        help_opener: HelpOpener | None = None,
+        help_document_path: Path | None = None,
+    ) -> None:
         super().__init__()
         self._project_controller = project_controller
+        self._file_dialogs = file_dialogs or QtFileDialogs()
+        self._port_provider = port_provider
+        self._help_opener = help_opener or _open_local_file
+        self._help_document_path = help_document_path or _resolve_help_document_path()
         self._project_controls: list[QtWidgets.QWidget] = []
         self._project_actions: list[QtGui.QAction] = []
 
@@ -55,6 +133,16 @@ class MainWindow(QtWidgets.QMainWindow):
         self.set_project_state(state)
         return state
 
+    def keyPressEvent(self, event: QtGui.QKeyEvent) -> None:
+        if (
+            event.key() == QtCore.Qt.Key.Key_F5
+            and self._refresh_ports_action.isEnabled()
+        ):
+            self._refresh_ports_action.trigger()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
     def set_project_state(self, state: ProjectWorkspaceState) -> None:
         display_name = _project_display_name(state)
         controls_available = state.capture_controls_available
@@ -68,6 +156,8 @@ class MainWindow(QtWidgets.QMainWindow):
         for action in self._project_actions:
             action.setEnabled(controls_available)
 
+        self._connect_action.setEnabled(False)
+        self._stop_action.setEnabled(False)
         self._connect_button.setEnabled(False)
         if state.diagnostic:
             self.statusBar().showMessage(state.diagnostic)
@@ -92,6 +182,9 @@ class MainWindow(QtWidgets.QMainWindow):
         )
         self._new_project_action.setObjectName("new_project_action")
         self._new_project_action.setShortcut(QtGui.QKeySequence.StandardKey.New)
+        self._new_project_action.setShortcutContext(
+            QtCore.Qt.ShortcutContext.ApplicationShortcut
+        )
 
         self._open_project_action = QtGui.QAction(
             self.style().standardIcon(QtWidgets.QStyle.StandardPixmap.SP_DialogOpenButton),
@@ -100,18 +193,30 @@ class MainWindow(QtWidgets.QMainWindow):
         )
         self._open_project_action.setObjectName("open_project_action")
         self._open_project_action.setShortcut(QtGui.QKeySequence.StandardKey.Open)
+        self._open_project_action.setShortcutContext(
+            QtCore.Qt.ShortcutContext.ApplicationShortcut
+        )
 
         self._close_project_action = QtGui.QAction("Close Project", self)
         self._close_project_action.setObjectName("close_project_action")
+        self._close_project_action.setShortcut(QtGui.QKeySequence("Ctrl+W"))
+        self._close_project_action.setShortcutContext(
+            QtCore.Qt.ShortcutContext.ApplicationShortcut
+        )
 
         file_menu.addAction(self._new_project_action)
         file_menu.addAction(self._open_project_action)
         file_menu.addAction(self._close_project_action)
         file_menu.addSeparator()
-        file_menu.addAction("Exit", self.close)
+        self._exit_action = QtGui.QAction("Exit", self)
+        self._exit_action.setObjectName("exit_action")
+        self._exit_action.setShortcut(QtGui.QKeySequence.StandardKey.Quit)
+        self._exit_action.setShortcutContext(QtCore.Qt.ShortcutContext.ApplicationShortcut)
+        file_menu.addAction(self._exit_action)
 
         self._connect_action = QtGui.QAction(load_pixel_icon("connect_rx"), "Connect", self)
         self._connect_action.setObjectName("connect_action")
+        self._connect_action.setEnabled(False)
         capture_menu.addAction(self._connect_action)
         self._stop_action = QtGui.QAction(load_pixel_icon("stop_capture"), "Stop", self)
         self._stop_action.setObjectName("stop_action")
@@ -125,6 +230,9 @@ class MainWindow(QtWidgets.QMainWindow):
         )
         self._refresh_ports_action.setObjectName("refresh_ports_action")
         self._refresh_ports_action.setShortcut(QtGui.QKeySequence("F5"))
+        self._refresh_ports_action.setShortcutContext(
+            QtCore.Qt.ShortcutContext.ApplicationShortcut
+        )
         self._refresh_ports_action.setToolTip("Refresh COM ports")
         capture_menu.addAction(self._refresh_ports_action)
 
@@ -135,6 +243,9 @@ class MainWindow(QtWidgets.QMainWindow):
         )
         self._map_csv_export_action.setObjectName("map_csv_export_action")
         self._map_csv_export_action.setShortcut(QtGui.QKeySequence("Ctrl+E"))
+        self._map_csv_export_action.setShortcutContext(
+            QtCore.Qt.ShortcutContext.ApplicationShortcut
+        )
         self._map_csv_export_action.setToolTip("Export observed map as CSV")
         self._raw_jsonl_export_action = QtGui.QAction(
             load_pixel_icon("export_evidence"),
@@ -143,9 +254,16 @@ class MainWindow(QtWidgets.QMainWindow):
         )
         self._raw_jsonl_export_action.setObjectName("raw_jsonl_export_action")
         self._raw_jsonl_export_action.setToolTip("Export raw event evidence as JSONL")
+        self._raw_jsonl_export_action.setShortcut(QtGui.QKeySequence("Ctrl+Shift+E"))
+        self._raw_jsonl_export_action.setShortcutContext(
+            QtCore.Qt.ShortcutContext.ApplicationShortcut
+        )
         export_menu.addAction(self._map_csv_export_action)
         export_menu.addAction(self._raw_jsonl_export_action)
-        view_menu.addAction("Address Style")
+        self._address_style_action = QtGui.QAction("Address Style", self)
+        self._address_style_action.setObjectName("address_style_action")
+        self._address_style_action.setEnabled(False)
+        view_menu.addAction(self._address_style_action)
         self._wiring_guide_action = QtGui.QAction(
             load_pixel_icon("wiring_guide"),
             "RX-Only Wiring Guide",
@@ -161,6 +279,14 @@ class MainWindow(QtWidgets.QMainWindow):
                 self._raw_jsonl_export_action,
             ]
         )
+        self._new_project_action.triggered.connect(self._handle_new_project)
+        self._open_project_action.triggered.connect(self._handle_open_project)
+        self._close_project_action.triggered.connect(self.close_project)
+        self._exit_action.triggered.connect(self.close)
+        self._refresh_ports_action.triggered.connect(self._handle_refresh_ports)
+        self._map_csv_export_action.triggered.connect(self._handle_map_csv_export)
+        self._raw_jsonl_export_action.triggered.connect(self._handle_raw_jsonl_export)
+        self._wiring_guide_action.triggered.connect(self._handle_wiring_guide)
 
     def _build_connection_toolbar(self) -> None:
         toolbar = QtWidgets.QToolBar("Connection", self)
@@ -193,7 +319,6 @@ class MainWindow(QtWidgets.QMainWindow):
         self._refresh_ports_button.setObjectName("refresh_ports_button")
         self._refresh_ports_button.setAccessibleName("Refresh COM ports")
         self._refresh_ports_button.setToolTip("Refresh COM ports")
-        self._refresh_ports_button.setShortcut(self._refresh_ports_action.shortcut())
         self._refresh_ports_button.setIcon(load_pixel_icon("refresh_ports"))
         self._refresh_ports_button.clicked.connect(self._refresh_ports_action.trigger)
         self._refresh_ports_button.setFixedWidth(34)
@@ -248,6 +373,80 @@ class MainWindow(QtWidgets.QMainWindow):
                 self._connect_button,
             ]
         )
+
+    def _handle_new_project(self) -> None:
+        path = self._file_dialogs.new_project_path(self)
+        if path is None:
+            self.statusBar().showMessage("New project cancelled.")
+            return
+        self.create_project(Path(path))
+
+    def _handle_open_project(self) -> None:
+        path = self._file_dialogs.open_project_path(self)
+        if path is None:
+            self.statusBar().showMessage("Open project cancelled.")
+            return
+        self.open_project(Path(path))
+
+    def _handle_refresh_ports(self) -> None:
+        result = discover_serial_ports(self._port_provider)
+        self._port_selector.clear()
+        self._port_selector.addItem("Select COM port")
+        for port in result.ports:
+            self._port_selector.addItem(port.device)
+
+        if result.ports:
+            self.statusBar().showMessage(f"Found {len(result.ports)} COM port(s).")
+        elif result.diagnostics:
+            self.statusBar().showMessage(result.diagnostics[0].message)
+        else:
+            self.statusBar().showMessage("No COM ports found.")
+
+    def _handle_map_csv_export(self) -> None:
+        path = self._file_dialogs.map_csv_export_path(self)
+        if path is None:
+            self.statusBar().showMessage("Map CSV export cancelled.")
+            return
+        state = self._project_controller.state
+        if not _project_can_export(state):
+            self.statusBar().showMessage("Open a project before exporting map CSV.")
+            return
+
+        try:
+            content = _map_csv_content(state)
+            _write_text(Path(path), content)
+        except (OSError, sqlite3.Error, RuntimeError) as exc:
+            self.statusBar().showMessage(f"Map CSV export failed: {exc}")
+            return
+        self.statusBar().showMessage(f"Exported map CSV to {Path(path)}")
+
+    def _handle_raw_jsonl_export(self) -> None:
+        path = self._file_dialogs.raw_jsonl_export_path(self)
+        if path is None:
+            self.statusBar().showMessage("Raw JSONL export cancelled.")
+            return
+        state = self._project_controller.state
+        if not _project_can_export(state):
+            self.statusBar().showMessage("Open a project before exporting raw JSONL.")
+            return
+
+        try:
+            content = _raw_jsonl_content(state)
+            _write_text(Path(path), content)
+        except (OSError, sqlite3.Error, RuntimeError) as exc:
+            self.statusBar().showMessage(f"Raw JSONL export failed: {exc}")
+            return
+        self.statusBar().showMessage(f"Exported raw JSONL to {Path(path)}")
+
+    def _handle_wiring_guide(self) -> None:
+        guide_path = self._help_document_path
+        if not guide_path.exists():
+            self.statusBar().showMessage(f"Wiring guide not found: {guide_path}")
+            return
+        if self._help_opener(guide_path):
+            self.statusBar().showMessage(f"Opened RX-only wiring guide: {guide_path}")
+        else:
+            self.statusBar().showMessage(f"Could not open RX-only wiring guide: {guide_path}")
 
     def _build_workspace(self) -> None:
         splitter = QtWidgets.QSplitter(QtCore.Qt.Orientation.Horizontal, self)
@@ -465,4 +664,105 @@ def _project_display_name(state: ProjectWorkspaceState) -> str:
     return state.project_path.name
 
 
-__all__ = ["MainWindow"]
+def _project_can_export(state: ProjectWorkspaceState) -> bool:
+    return state.project_path is not None and state.project_id is not None
+
+
+def _map_csv_content(state: ProjectWorkspaceState) -> str:
+    if state.project_path is None or state.project_id is None:
+        raise RuntimeError("project is not open")
+
+    with sqlite3.connect(state.project_path) as conn:
+        conn.execute("PRAGMA foreign_keys = ON")
+        repository = MapRepository(conn)
+        return export_selected_maps_csv(
+            repository,
+            project_id=state.project_id,
+            selections=_map_export_selections(conn, project_id=state.project_id),
+        )
+
+
+def _raw_jsonl_content(state: ProjectWorkspaceState) -> str:
+    if state.project_path is None or state.project_id is None:
+        raise RuntimeError("project is not open")
+
+    with sqlite3.connect(state.project_path) as conn:
+        conn.execute("PRAGMA foreign_keys = ON")
+        session_id = _latest_session_id(conn, project_id=state.project_id)
+        if session_id is None:
+            return ""
+        return export_raw_frame_events_jsonl(
+            SessionRepository(conn),
+            project_id=state.project_id,
+            session_id=session_id,
+        )
+
+
+def _map_export_selections(
+    conn: sqlite3.Connection,
+    *,
+    project_id: int,
+) -> tuple[MapExportSelection, ...]:
+    rows = conn.execute(
+        """
+        SELECT slave_address
+        FROM slave_maps
+        WHERE project_id = ?
+        ORDER BY slave_address
+        """,
+        (project_id,),
+    ).fetchall()
+    return tuple(MapExportSelection(slave_address=int(row[0])) for row in rows)
+
+
+def _latest_session_id(conn: sqlite3.Connection, *, project_id: int) -> int | None:
+    row = conn.execute(
+        """
+        SELECT id
+        FROM capture_sessions
+        WHERE project_id = ?
+        ORDER BY id DESC
+        LIMIT 1
+        """,
+        (project_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    return int(row[0])
+
+
+def _write_text(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+
+
+def _selected_path(result: tuple[str, str]) -> Path | None:
+    selected, _filter = result
+    if not selected:
+        return None
+    return Path(selected)
+
+
+def _resolve_help_document_path() -> Path:
+    relative_path = Path("docs") / "hardware" / "rx-only-wiring-guide.md"
+    runtime_root = Path(getattr(sys, "_MEIPASS", "")).resolve()
+    candidates = []
+    if str(runtime_root) != ".":
+        candidates.append(runtime_root / relative_path)
+    candidates.extend(
+        [
+            Path.cwd() / relative_path,
+            Path(__file__).resolve().parents[3] / relative_path,
+        ]
+    )
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate
+    return candidates[0]
+
+
+def _open_local_file(path: Path) -> bool:
+    return QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(str(path)))
+
+
+__all__ = ["MainWindow", "MainWindowFileDialogs", "QtFileDialogs"]
