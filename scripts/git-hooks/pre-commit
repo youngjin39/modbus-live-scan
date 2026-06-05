@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+
+PROJECT_DIR="$(git rev-parse --show-toplevel)"
+PYTHON_BIN="${PYTHON:-python}"
+
+exec "$PYTHON_BIN" "$PROJECT_DIR/scripts/build_commit_artifacts.py" "$PROJECT_DIR"

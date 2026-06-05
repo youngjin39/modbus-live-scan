@@ -1,0 +1,27 @@
+/* XPM */
+static char * connect_rx_xpm[] = {
+"16 16 7 1",
+"  c None",
+". c #1F2937",
+"b c #2563EB",
+"g c #16A34A",
+"w c #F8FAFC",
+"s c #94A3B8",
+"y c #FACC15",
+"                ",
+"  ....          ",
+"  .ww.          ",
+"  .ww.    g     ",
+"  .ww....ggg    ",
+"  .wwwwwwgggg   ",
+"  .ww....ggg    ",
+"  .ww.    g     ",
+"  ....          ",
+"     ss         ",
+"      ss        ",
+"       ss       ",
+"    bbbbbbbb    ",
+"    bwyyyywb    ",
+"    bbbbbbbb    ",
+"                "
+};

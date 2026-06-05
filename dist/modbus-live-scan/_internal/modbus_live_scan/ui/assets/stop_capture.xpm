@@ -1,0 +1,25 @@
+/* XPM */
+static char * stop_capture_xpm[] = {
+"16 16 5 1",
+"  c None",
+". c #1F2937",
+"r c #DC2626",
+"w c #FEE2E2",
+"s c #991B1B",
+"                ",
+"   ..........   ",
+"  .rrrrrrrrrr.  ",
+" .rrrrrrrrrrrr. ",
+" .rrwwwwwwwwrr. ",
+" .rrwrrrrrrwrr. ",
+" .rrwrrrrrrwrr. ",
+" .rrwrrrrrrwrr. ",
+" .rrwrrrrrrwrr. ",
+" .rrwrrrrrrwrr. ",
+" .rrwrrrrrrwrr. ",
+" .rrwwwwwwwwrr. ",
+" .rrrrrrrrrrrr. ",
+"  .rrrrrrrrrr.  ",
+"   ..........   ",
+"                "
+};

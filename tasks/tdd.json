@@ -205,6 +205,82 @@
   },
   "changes": [
     {
+      "id": "p7-s5-git-commit-build-hook-2026-06-05",
+      "status": "pass",
+      "state": "complete",
+      "slice": "P7.S5 Git Commit Build Hook",
+      "scope": "Add a local git commit hook path that builds the wheel and Windows PyInstaller bundle into dist during git commit, writes commit-time build metadata into the bundle output, and force-stages dist artifacts so the final build files are included in the same commit.",
+      "targets": [
+        "scripts/build_commit_artifacts.py",
+        "scripts/git-hooks/pre-commit",
+        "tests/test_git_commit_build_hook.py",
+        "tasks/tdd.json",
+        "tasks/plan.md"
+      ],
+      "red_first": {
+        "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/test_git_commit_build_hook.py",
+        "result": "Failed before implementation with 6 failures because scripts/build_commit_artifacts.py and scripts/git-hooks/pre-commit did not exist."
+      },
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/test_git_commit_build_hook.py",
+          "notes": "Verified 6 hook contract tests for build command composition, build-info JSON generation, initial-commit metadata, force-staging ignored dist outputs, and hook template wiring."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/test_git_commit_build_hook.py tests/test_windows_packaging.py",
+          "notes": "Verified hook automation contracts alongside existing Windows packaging contracts: 11 tests passed."
+        },
+        "e2e": {
+          "status": "pass",
+          "command": "uv --native-tls build --wheel; uv --native-tls run --with pyinstaller python -m PyInstaller --noconfirm --clean packaging/windows/modbus-live-scan.spec",
+          "notes": "Verified the hook build commands produce local dist artifacts: wheel build passed and PyInstaller bundle build completed successfully."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "This slice changes git hook and packaging automation, not a browser surface."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/test_git_commit_build_hook.py",
+          "notes": "Verified metadata handles missing HEAD for initial commits and the ignored dist path is staged with git add -f."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras ruff check scripts/build_commit_artifacts.py tests/test_git_commit_build_hook.py",
+          "notes": "Verified hook code remains a script-level automation surface, lint-clean, and does not touch product runtime modules."
+        },
+        "availability": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/test_git_commit_build_hook.py",
+          "notes": "Verified build command execution uses check=True and hook tests pin failure-propagating subprocess calls so a broken build blocks the commit."
+        },
+        "load": {
+          "status": "not_applicable",
+          "reason": "The hook runs an explicit commit-time build and is not a runtime throughput path."
+        },
+        "soak": {
+          "status": "not_applicable",
+          "reason": "No long-running product resource lifecycle is changed."
+        },
+        "security": {
+          "status": "pass",
+          "command": "$env:PYTHONPATH='src'; uv --native-tls run --all-extras python -m pytest tests/test_git_commit_build_hook.py",
+          "notes": "Verified metadata reads git context and VERSION only, and the staging surface is limited to git add -f dist."
+        },
+        "compatibility": {
+          "status": "pass",
+          "command": "uv --native-tls build --wheel",
+          "notes": "Verified wheel build remains compatible after hook automation changes."
+        },
+        "transaction_locking": {
+          "status": "not_applicable",
+          "reason": "No database transaction, concurrent writer, migration, or lock boundary is touched."
+        }
+      }
+    },
+    {
       "id": "p7-s4-windows-code-signing-automation-2026-06-05",
       "status": "pass",
       "state": "complete",
