@@ -2,6 +2,7 @@
 
 Newest first.
 
+- 2026-11-04: Modernized the AI harness per ADR-54 using Mir Yoke v0.13.64 as read-only reference: added `HARNESS.md`, thin `CLAUDE.md`, generated `AGENTS.md`/`.agents/skills`/`.codex/agents` with a parity check, project-unique review and UI-design skills plus a read-only reviewer agent, a pinned SQLite+FTS5 memory index (`scripts/mir.py`, `scripts/memory_sync.py`, `harness_a.toml`), `scripts/verify.py`, and memory sync in the pre-commit hook; removed the old template residue, including vendored `src/mir` and its unused product dependencies.
 - 2026-06-03: Added a Codex derivative generator guard so `.claude/agents/README.md` and other nameless agent sources are skipped, preventing invalid `.codex/agents/.toml` output during commit readiness.
 - 2026-06-03: Completed `P6.S4 Windows Packaging` with duplicate Hatch force-include removal, PyInstaller Windows bundle spec, GUI app entrypoint startup, repeatable hardware-free packaging smoke mode, wheel build verification, packaged executable smoke verification, TDD ledger evidence, and closed the P6 Field Hardening And Packaging gate.
 - 2026-06-03: Completed `P6.S3 UI Polish And Accessibility` with keyboard shortcuts for project/export/refresh commands, accessible names and tooltips for compact toolbar/status controls, accessible map/log evidence views, fixed-pitch raw/source evidence columns, TDD ledger evidence, and marked `P6.S4 Windows Packaging` as the next ready slice.

@@ -1,8 +1,0 @@
-{
-    "//":  [
-               "Project hooks are disabled locally because shell-based harness hooks opened repeated Git Bash windows on Windows."
-           ],
-    "hooks":  {
-
-              }
-}

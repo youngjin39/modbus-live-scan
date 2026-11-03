@@ -135,6 +135,18 @@ def test_versioned_precommit_hook_invokes_commit_build_script():
     ) == (True, True, True, True)
 
 
+def test_versioned_precommit_hook_syncs_memory_index_before_build_without_blocking():
+    source = HOOK_TEMPLATE_PATH.read_text(encoding="utf-8").replace("\\", "/")
+    sync_at = source.find("scripts/memory_sync.py")
+    build_at = source.find("scripts/build_commit_artifacts.py")
+
+    assert (
+        0 <= sync_at < build_at,
+        ".mir/memory.db" in source,
+        "||" in source[sync_at:build_at],
+    ) == (True, True, True)
+
+
 def _load_script_module():
     spec = importlib.util.spec_from_file_location("build_commit_artifacts", SCRIPT_PATH)
     module = importlib.util.module_from_spec(spec)

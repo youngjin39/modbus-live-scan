@@ -41,7 +41,5 @@ dist/
 build/
 out/
 
-# Mir memory database (created by `mir migrate up` — never commit live DB)
-.mir/*.db
-.mir/*.db-shm
-.mir/*.db-wal
+# Mir memory index and pinned-provider runtime (rebuild with scripts/memory_sync.py --init)
+.mir/

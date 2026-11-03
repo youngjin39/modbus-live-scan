@@ -43,7 +43,7 @@ jobs:
           uv --native-tls run --all-extras python -m pytest
           tests/protocol tests/domain tests/storage tests/export tests/ui
           tests/integration tests/capture tests/test_project_metadata.py
-          tests/test_windows_packaging.py
+          tests/test_windows_packaging.py tests/test_harness_contract.py
 
       - name: Run lint
         env:

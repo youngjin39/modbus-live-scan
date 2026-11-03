@@ -1,7 +1,7 @@
 ---
 title: ADR-53 Product-Specific Harness Profile
 keywords: [adr, harness, agents, skills, modbus-live-scan]
-related: [docs/harness/project-harness-profile.md, config/repos/modbus-live-scan.json]
+related: [docs/decisions/adr-54-mir-yoke-harness-modernization.md]
 created: 2026-06-03
 last_used: 2026-06-03
 ---
@@ -10,7 +10,8 @@ last_used: 2026-06-03
 
 ## Status
 
-Accepted.
+Superseded by [ADR-54](adr-54-mir-yoke-harness-modernization.md) on 2026-11-04. The agents,
+skills, and profile files named below were removed.
 
 ## Decision
 

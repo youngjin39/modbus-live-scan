@@ -18,12 +18,13 @@ def test_project_dependencies_include_desktop_serial_stack():
     assert "pyserial" in dependencies
 
 
-def test_build_includes_app_and_harness_helper_packages():
+def test_build_ships_only_the_product_package():
     pyproject = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
     packages = pyproject["tool"]["hatch"]["build"]["targets"]["wheel"]["packages"]
 
-    assert "src/modbus_live_scan" in packages
-    assert "src/mir" in packages
+    assert packages == ["src/modbus_live_scan"]
+    assert set(pyproject["project"]["scripts"]) == {"modbus-live-scan"}
+    assert "entry-points" not in pyproject["project"]
 
 
 def test_wheel_force_include_does_not_duplicate_declared_package_contents():

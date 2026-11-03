@@ -4,4 +4,9 @@ set -eu
 PROJECT_DIR="$(git rev-parse --show-toplevel)"
 PYTHON_BIN="${PYTHON:-python}"
 
+if [ -f "$PROJECT_DIR/.mir/memory.db" ]; then
+    "$PYTHON_BIN" "$PROJECT_DIR/scripts/memory_sync.py" \
+        || echo "pre-commit: memory index sync failed; continuing with the build" >&2
+fi
+
 exec "$PYTHON_BIN" "$PROJECT_DIR/scripts/build_commit_artifacts.py" "$PROJECT_DIR"

@@ -55,15 +55,20 @@ bytes on the bus.
 - [Official Modbus References](docs/references/modbus-official-specs.md)
 - [Awesome DESIGN.md Analysis](docs/references/awesome-design-md-analysis.md)
 - [UI UX Design Guide References](docs/references/ui-ux-design-guides.md)
-- [Project Harness Profile](docs/harness/project-harness-profile.md)
+- [Harness Bootstrap And Provenance](docs/harness/harness-bootstrap.md)
 - [Passive RX Decision](docs/decisions/adr-50-passive-rx-modbus-rtu-observer.md)
 - [Windows PySide6 SQLite Stack Decision](docs/decisions/adr-51-windows-pyside6-sqlite-stack.md)
 - [Project Storage And Wiring Decision](docs/decisions/adr-52-project-db-annotations-wiring-guide.md)
-- [Product Harness Profile Decision](docs/decisions/adr-53-product-specific-harness-profile.md)
+- [Harness Modernization Decision](docs/decisions/adr-54-mir-yoke-harness-modernization.md)
 
 ## Harness
 
-This project was bootstrapped from
-[youngjin39/claude-codex-harness](https://github.com/youngjin39/claude-codex-harness).
-The upstream harness remote is retained as `harness-upstream`; project-specific
-remotes should be added separately.
+AI agents follow [HARNESS.md](HARNESS.md), loaded by `CLAUDE.md` and mirrored into the
+generated `AGENTS.md`. The harness uses
+[youngjin39/mir-yoke](https://github.com/youngjin39/mir-yoke) as read-only reference;
+see [Harness Bootstrap And Provenance](docs/harness/harness-bootstrap.md).
+
+```powershell
+python scripts/verify.py              # parity, lint, tests
+python scripts/memory_sync.py --init  # build the local memory index
+```

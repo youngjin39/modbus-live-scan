@@ -1,0 +1,22 @@
+# Project-owned memory and context baseline (Mir Yoke common-harness shape).
+# `.mir/memory.db` is an ignored, rebuildable index; tracked Markdown stays the source of truth.
+
+[memory]
+enabled = true
+required = true
+backend = "sqlite_fts5"
+db_path = ".mir/memory.db"
+vector_mode = "off"
+plugin_mode = "disabled"
+recall_policy = "progressive"
+
+[memory.embedding]
+enabled = false
+required = false
+
+[[memory.external_archives]]
+slug = "modbus-live-scan"
+root = "."
+mode = "indexed"
+glob_include = ["README.md", "DESIGN.md", "HARNESS.md", "docs/**/*.md", "tasks/**/*.md"]
+glob_exclude = ["docs/_archive/**"]

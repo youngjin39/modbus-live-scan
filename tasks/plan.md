@@ -1,6 +1,6 @@
 # Plan
 
-The session-start hook reads this file on every launch. Keep it short.
+Single active cursor for this repository. Keep it short; history lives in `tasks/change_log.md`.
 
 ## P0 - bootstrap
 
@@ -35,3 +35,7 @@ Step P7.S4: DONE | started=2026-06-05 | finished=2026-06-05 | scope=Windows code
 Step P7.S5: DONE | started=2026-06-05 | finished=2026-06-05 | scope=Git commit build hook. Added a versioned pre-commit hook template plus installed local .git hook that builds wheel and Windows bundle outputs into dist, writes commit-time build metadata, and force-stages final dist artifacts into the same commit.
 
 Step P7.S6: DONE | started=2026-06-05 | finished=2026-06-05 | scope=Menu and shortcut action wiring. Fixed existing PySide6 menu/toolbar/shortcut actions so they execute real project/export/help behavior, disabled visible placeholders instead of leaving no-op actions, removed duplicate F5 shortcut ambiguity, and added deterministic UI plus packaged EXE action smoke tests that verify actual slots rather than only QAction metadata.
+
+## H1 - harness modernization
+
+Step H1: DONE | started=2026-11-04 | finished=2026-11-04 | scope=Replace the 2026-06 claude-codex-harness template with a Mir Yoke v0.13.64-referenced harness (ADR-54). `HARNESS.md` contract, thin `CLAUDE.md`, generated `AGENTS.md` and Codex surfaces, project-unique skills and read-only reviewer, pinned SQLite+FTS5 memory index, template residue and vendored `src/mir` removed.
