@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from dataclasses import replace
 
 from modbus_live_scan.domain.map import (
     DisplayMetadata,
@@ -44,7 +45,24 @@ def apply_transaction_fact(
     response_decode: FunctionDecode | None = None,
     observed_at: str | None = None,
 ) -> SlaveMap:
+    if fact.dual_shape and fact.state == TransactionState.PENDING_REQUEST:
+        return slave_map
+    if fact.state == TransactionState.TIMEOUT and fact.stopped:
+        return slave_map
     timestamp = observed_at if observed_at is not None else str(fact.timestamp)
+    if (
+        (_is_read_range_for_slave(slave_map, fact) or _is_write_range_for_slave(slave_map, fact))
+        and fact.state == TransactionState.TIMEOUT
+    ):
+        cells = tuple(
+            replace(cell, status=MapCellStatus.ERROR, error_reason="timeout")
+            if cell.table == _domain_table(fact.table)
+            and fact.start_address <= cell.address < fact.start_address + fact.quantity
+            and cell.raw_value is not None
+            else cell
+            for cell in slave_map.cells
+        )
+        slave_map = SlaveMap(slave_address=slave_map.slave_address, cells=cells)
     if _is_read_range_for_slave(slave_map, fact):
         if fact.state == TransactionState.CONFIRMED:
             return _apply_confirmed_read_response(slave_map, fact, response_decode, timestamp)
@@ -67,8 +85,18 @@ def apply_transaction_fact(
                 timestamp=timestamp,
             )
         return slave_map
-    if _is_write_range_for_slave(slave_map, fact) and fact.state == TransactionState.CONFIRMED:
-        return _apply_confirmed_write(slave_map, fact, request_decode, response_decode, timestamp)
+    if _is_write_range_for_slave(slave_map, fact):
+        if fact.state == TransactionState.CONFIRMED:
+            return _apply_confirmed_write(
+                slave_map, fact, request_decode, response_decode, timestamp
+            )
+        if fact.state == TransactionState.EXCEPTION:
+            return _mark_range(
+                slave_map=slave_map, fact=fact, status=MapCellStatus.ERROR,
+                confidence=MapConfidence.INVALID,
+                source_frame_id=fact.response_frame_id or fact.request_frame_id,
+                timestamp=timestamp,
+            )
     return slave_map
 
 
@@ -279,6 +307,7 @@ def _with_updated_cells(
             last_source_frame_id=source_frame_id,
             display=existing.display if existing is not None else DisplayMetadata(),
             annotation=existing.annotation if existing is not None else MapAnnotation(),
+            error_reason="exception" if status == MapCellStatus.ERROR else None,
         )
 
     remaining = tuple(

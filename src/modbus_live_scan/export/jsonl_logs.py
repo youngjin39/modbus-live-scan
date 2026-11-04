@@ -26,8 +26,9 @@ def export_raw_frame_events_jsonl(
     ):
         return ""
 
+    timeout_ms = repository.response_timeout_ms(session_id)
     records = (
-        _raw_frame_json(project_id=project_id, frame=frame)
+        {**_raw_frame_json(project_id=project_id, frame=frame), "response_timeout_ms": timeout_ms}
         for frame in repository.list_raw_frame_events(session_id)
     )
     return _jsonl(records)
@@ -46,12 +47,18 @@ def export_decoded_frame_events_jsonl(
     ):
         return ""
 
+    timeout_ms = repository.response_timeout_ms(session_id)
+    raw_frames = {frame.id: frame for frame in repository.list_raw_frame_events(session_id)}
     records = (
-        _decoded_frame_json(
-            project_id=project_id,
-            session_id=session_id,
-            frame=frame,
-        )
+        {
+            **_decoded_frame_json(
+                project_id=project_id,
+                session_id=session_id,
+                frame=frame,
+                raw_frame=raw_frames[frame.frame_id],
+            ),
+            "response_timeout_ms": timeout_ms,
+        }
         for frame in repository.list_decoded_frames(session_id=session_id)
     )
     return _jsonl(records)
@@ -134,6 +141,7 @@ def _decoded_frame_json(
     project_id: int,
     session_id: int,
     frame: DecodedFrameRecord,
+    raw_frame: RawFrameEventRecord,
 ) -> dict[str, object]:
     return {
         "type": "decoded_frame",
@@ -141,6 +149,8 @@ def _decoded_frame_json(
         "session_id": session_id,
         "decoded_frame_id": frame.id,
         "frame_id": frame.frame_id,
+        "timestamp_start": raw_frame.timestamp_start,
+        "timestamp_end": raw_frame.timestamp_end,
         "slave_address": frame.slave_address,
         "function_code": frame.function_code,
         "direction_inference": frame.direction_inference,
@@ -193,8 +203,7 @@ def _map_update_json(row) -> dict[str, object]:
 
 def _jsonl(records) -> str:
     return "".join(
-        f"{json.dumps(record, ensure_ascii=False, separators=(',', ':'))}\n"
-        for record in records
+        f"{json.dumps(record, ensure_ascii=False, separators=(',', ':'))}\n" for record in records
     )
 
 

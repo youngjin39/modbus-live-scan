@@ -79,6 +79,21 @@ JSONL is used for logs because each line can carry one timestamped event with
 structured fields, preserving event order and making partial export/replay easy.
 CSV is used for maps because map tables are naturally spreadsheet-shaped.
 
+### CSV `bit_labels` Column
+
+Entries are ordered by bit index and separated by `;`. A label without meanings
+keeps the form `1:Fault`. Supplied meanings follow in brackets, in 0 then 1 order:
+`1:Fault[0=Normal|1=Fault]`. A missing meaning is omitted (`1:Fault[1=Fault]`);
+an explicitly empty meaning is preserved (`1:Fault[0=]`).
+
+Within label and meaning text, escape `\`, `;`, `:`, `[`, `]`, `|`, and `=` by
+prefixing a backslash. Encode newline as `\n` and carriage return as `\r`.
+For example, label `A;B` exports as `0:A\;B`. To reverse the encoding, first
+split on unescaped delimiters, then decode backslash escapes left to right
+(`\\` is a literal backslash). This distinguishes missing and empty meanings
+and preserves delimiter characters without ambiguity. CSV quoting is applied
+independently by the CSV writer.
+
 ## Project Database Policy
 
 Use one SQLite database per project/workspace. Each

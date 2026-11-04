@@ -22,6 +22,8 @@ class DisplayMode(StrEnum):
 class BitLabel:
     bit: int
     label: str
+    zero_text: str | None = None
+    one_text: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

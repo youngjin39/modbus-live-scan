@@ -11,6 +11,7 @@ from pathlib import Path
 
 from PySide6 import QtCore
 
+from modbus_live_scan.capture.event_rows import EventLogRow
 from modbus_live_scan.capture.live_capture import (
     LiveCaptureCounters,
     LiveCaptureResult,
@@ -47,6 +48,10 @@ class CaptureProgress:
     slave_maps: tuple[SlaveMap, ...] | None
     new_raw_frames: tuple[RawFrameEventRecord, ...]
     message: str = ""
+    new_decoded_frames: tuple[EventLogRow, ...] = ()
+    new_transactions: tuple[EventLogRow, ...] = ()
+    new_map_updates: tuple[EventLogRow, ...] = ()
+    new_diagnostics: tuple[EventLogRow, ...] = ()
 
 
 type CaptureServiceFactory = Callable[[sqlite3.Connection, CaptureRequest], LiveCaptureService]
@@ -62,6 +67,7 @@ def default_capture_service(
         data_bits=request.profile.data_bits,
         parity=request.profile.parity,
         stop_bits=request.profile.stop_bits,
+        response_timeout_ms=round(request.profile.response_timeout_seconds * 1000),
     )
     return LiveCaptureService(
         database=conn,
@@ -72,6 +78,7 @@ def default_capture_service(
         profile=request.profile,
         retain_events=False,
         timing_tolerance_seconds=REAL_PORT_TIMING_TOLERANCE_SECONDS,
+        transaction_timeout_seconds=request.profile.response_timeout_seconds,
     )
 
 
@@ -136,6 +143,7 @@ class CaptureWorker(QtCore.QObject):
                     slave_maps=None,
                     new_raw_frames=(),
                     message=f"Capture failed: {service.failure}",
+                    new_diagnostics=service.drain_diagnostics(),
                 )
         finally:
             conn.close()
@@ -153,6 +161,7 @@ class CaptureWorker(QtCore.QObject):
                 slave_maps=None,
                 new_raw_frames=(),
                 message=_open_failure_message(self._request.port, service),
+                new_diagnostics=service.drain_diagnostics(),
             )
         conn.commit()
 
@@ -204,6 +213,10 @@ class CaptureWorker(QtCore.QObject):
             counters=result.counters,
             slave_maps=slave_maps,
             new_raw_frames=new_raw_frames,
+            new_decoded_frames=service.drain_decoded_frames(),
+            new_transactions=service.drain_transactions(),
+            new_map_updates=service.drain_map_updates(),
+            new_diagnostics=service.drain_diagnostics(),
             message=message,
         )
 

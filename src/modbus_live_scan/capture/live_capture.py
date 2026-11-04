@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
-import copy as _copy
 import json as _json
 import sqlite3 as _sqlite3
 import time as _time
+from collections import deque as _deque
 from collections.abc import Callable as _Callable
 from collections.abc import Mapping as _Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC as _UTC
 from datetime import datetime as _datetime
 from pathlib import Path as _Path
 
+from modbus_live_scan.capture import event_rows as _event_rows
 from modbus_live_scan.capture import serial_profiles as _serial_profiles
 from modbus_live_scan.capture import serial_worker as _serial_worker
 from modbus_live_scan.domain import map_update as _map_update
@@ -24,7 +25,9 @@ from modbus_live_scan.protocol import constants as _protocol_constants
 from modbus_live_scan.protocol import function_decode as _function_decode
 from modbus_live_scan.protocol import rtu_frame as _rtu_frame
 from modbus_live_scan.protocol import transaction_matcher as _transaction_matcher
+from modbus_live_scan.protocol.direction_inference import infer_decode
 from modbus_live_scan.storage import map_repository as _map_repository
+from modbus_live_scan.storage import map_snapshot as _map_snapshot
 from modbus_live_scan.storage import migration as _migration
 from modbus_live_scan.storage import session_repository as _session_repository
 
@@ -33,12 +36,6 @@ type TimestampFormatter = _Callable[[float], str]
 type Database = str | _Path | _sqlite3.Connection
 
 _BIT_TABLES = frozenset({_MapTable.COILS, _MapTable.DISCRETE_INPUTS})
-_MATCHED_STATES = frozenset(
-    {
-        _transaction_matcher.TransactionState.CONFIRMED,
-        _transaction_matcher.TransactionState.EXCEPTION,
-    }
-)
 _SKIPPED_TRANSACTION_STATES = frozenset(
     {
         _transaction_matcher.TransactionState.PENDING_REQUEST,
@@ -197,6 +194,33 @@ class LiveCaptureService:
         self._undrained_raw_frames.clear()
         return frames
 
+    def drain_decoded_frames(self) -> tuple[_event_rows.EventLogRow, ...]:
+        rows = tuple(self._undrained_decoded_frames)
+        self._undrained_decoded_frames.clear()
+        return rows
+
+    def drain_transactions(self) -> tuple[_event_rows.EventLogRow, ...]:
+        rows = tuple(self._undrained_transactions)
+        self._undrained_transactions.clear()
+        return rows
+
+    def drain_map_updates(self) -> tuple[_event_rows.EventLogRow, ...]:
+        rows = tuple(self._undrained_map_updates)
+        self._undrained_map_updates.clear()
+        return rows
+
+    def drain_diagnostics(self) -> tuple[_event_rows.EventLogRow, ...]:
+        serial = self._worker.diagnostics[self._serial_diagnostics_drained:]
+        self._serial_diagnostics_drained += len(serial)
+        self._undrained_diagnostics.extend(
+            replace(row, timestamp=self._format_timestamp(diagnostic.timestamp_monotonic_seconds))
+            for diagnostic in serial
+            for row in _event_rows.diagnostic_rows(serial_diagnostics=(diagnostic,))
+        )
+        rows = tuple(self._undrained_diagnostics)
+        self._undrained_diagnostics.clear()
+        return rows
+
     def stop(self) -> LiveCaptureResult:
         if self._session is None:
             self._worker.stop()
@@ -271,11 +295,21 @@ class LiveCaptureService:
             timeout_seconds=self._transaction_timeout_seconds
         )
         self._decodes_by_frame_id: dict[str, _function_decode.FunctionDecode] = {}
-        self._slave_maps: dict[int, _SlaveMap] = {}
+        self._slave_maps: dict[int, _SlaveMap] = {
+            slave_map.slave_address: slave_map
+            for slave_map in _map_snapshot.load_project_slave_maps(
+                self._conn, project_id=self._project_id
+            )
+        }
         self._raw_frames: list[_session_repository.RawFrameEventRecord] = []
         self._decoded_frames: list[_session_repository.DecodedFrameRecord] = []
         self._transactions: list[_session_repository.TransactionRecord] = []
-        self._undrained_raw_frames: list[_session_repository.RawFrameEventRecord] = []
+        self._undrained_raw_frames = _deque(maxlen=_event_rows.EVENT_ROW_LIMIT)
+        self._undrained_decoded_frames = _deque(maxlen=_event_rows.EVENT_ROW_LIMIT)
+        self._undrained_transactions = _deque(maxlen=_event_rows.EVENT_ROW_LIMIT)
+        self._undrained_map_updates = _deque(maxlen=_event_rows.EVENT_ROW_LIMIT)
+        self._undrained_diagnostics = _deque(maxlen=_event_rows.EVENT_ROW_LIMIT)
+        self._serial_diagnostics_drained = 0
         self._raw_frame_count = 0
         self._decoded_frame_count = 0
         self._transaction_count = 0
@@ -341,6 +375,7 @@ class LiveCaptureService:
         )
         self._raw_frame_count += 1
         self._undrained_raw_frames.append(raw_frame)
+        self._undrained_diagnostics.extend(_event_rows.diagnostic_rows(raw_frames=(raw_frame,)))
         if self._retain_events:
             self._raw_frames.append(raw_frame)
 
@@ -351,7 +386,7 @@ class LiveCaptureService:
         if shape.slave_address is None or shape.function_code is None:
             return
 
-        decoded = self._infer_decode(shape, str(raw_frame.id), frame.ended_at)
+        decoded = infer_decode(self._matcher, shape, str(raw_frame.id), frame.ended_at)
         decoded_frame = self._session_repo.insert_decoded_frame(
             _session_repository.DecodedFrameRecord(
                 id=0,
@@ -365,6 +400,9 @@ class LiveCaptureService:
             )
         )
         self._decoded_frame_count += 1
+        self._undrained_decoded_frames.append(
+            _event_rows.decoded_row(decoded_frame, raw_frame.timestamp_start)
+        )
         if self._retain_events:
             self._decoded_frames.append(decoded_frame)
         self._decodes_by_frame_id[str(raw_frame.id)] = decoded
@@ -375,67 +413,25 @@ class LiveCaptureService:
             slave_address=shape.slave_address,
             decoded=decoded,
             event_id=str(decoded_frame.id),
+            dual_shape="dual_shape" in decoded.diagnostics,
         )
         self._handle_facts(self._matcher.observe(observed))
-
-    def _infer_decode(
-        self,
-        shape: _adu.AduShape,
-        frame_id: str,
-        timestamp: float,
-    ) -> _function_decode.FunctionDecode:
-        response_decode = _function_decode.decode_function(
-            shape,
-            _function_decode.MessageRole.RESPONSE,
-        )
-        if shape.is_exception_response:
-            return response_decode
-
-        request_decode = _function_decode.decode_function(
-            shape,
-            _function_decode.MessageRole.REQUEST,
-        )
-        if self._response_would_match(
-            frame_id=frame_id,
-            timestamp=timestamp,
-            slave_address=shape.slave_address,
-            response_decode=response_decode,
-        ):
-            return response_decode
-        if request_decode.status == _function_decode.FunctionDecodeStatus.DECODED:
-            return request_decode
-        if response_decode.status == _function_decode.FunctionDecodeStatus.DECODED:
-            return response_decode
-        return request_decode
-
-    def _response_would_match(
-        self,
-        *,
-        frame_id: str,
-        timestamp: float,
-        slave_address: int | None,
-        response_decode: _function_decode.FunctionDecode,
-    ) -> bool:
-        if self._matcher.pending_count == 0 or slave_address is None:
-            return False
-        trial_matcher = _copy.deepcopy(self._matcher)
-        facts = trial_matcher.observe(
-            _transaction_matcher.ObservedFrame(
-                frame_id=frame_id,
-                timestamp=timestamp,
-                slave_address=slave_address,
-                decoded=response_decode,
-            )
-        )
-        return any(fact.state in _MATCHED_STATES for fact in facts)
 
     def _handle_facts(self, facts: tuple[_transaction_matcher.TransactionFact, ...]) -> None:
         for fact in facts:
             if fact.state in _SKIPPED_TRANSACTION_STATES:
+                self._apply_fact_to_map(fact, transaction_id=None)
                 continue
             transaction = self._insert_transaction(fact)
             if transaction is not None:
                 self._transaction_count += 1
+                timestamp = self._format_timestamp(fact.timestamp)
+                self._undrained_transactions.append(
+                    _event_rows.transaction_row(transaction, timestamp, fact.diagnostics)
+                )
+                self._undrained_diagnostics.extend(_event_rows.diagnostic_rows(
+                    transactions=((transaction, timestamp, fact.diagnostics),)
+                ))
                 if self._retain_events:
                     self._transactions.append(transaction)
             self._apply_fact_to_map(
@@ -510,7 +506,9 @@ class LiveCaptureService:
                 if fact.state == _transaction_matcher.TransactionState.CONFIRMED
                 else None
             ),
+            function_code=fact.function_code,
             log_update=fact.state == _transaction_matcher.TransactionState.CONFIRMED,
+            count_update=fact.state != _transaction_matcher.TransactionState.PENDING_REQUEST,
         )
 
     def _persist_changed_map_cells(
@@ -520,7 +518,9 @@ class LiveCaptureService:
         observed_at: str,
         *,
         log_transaction_id: int | None,
+        function_code: int | None,
         log_update: bool,
+        count_update: bool,
     ) -> None:
         session = self._require_session()
         previous_cells = {cell.identity: cell for cell in previous.cells}
@@ -529,10 +529,11 @@ class LiveCaptureService:
                 continue
             slave_map = self._ensure_slave_map(cell, observed_at)
             record = _map_cell_record(slave_map.id, cell, observed_at)
-            self._map_repo.upsert_map_cell(record)
-            self._map_cell_upserts += 1
+            self._map_repo.upsert_map_cell(record, preserve_display=True)
+            if count_update:
+                self._map_cell_upserts += 1
             if log_update:
-                self._session_repo.insert_map_update(
+                update = self._session_repo.insert_map_update(
                     _session_repository.MapUpdateRecord(
                         id=0,
                         session_id=session.id,
@@ -546,6 +547,10 @@ class LiveCaptureService:
                         source_frame_id=record.source_frame_id,
                         created_at=observed_at,
                     )
+                )
+
+                self._undrained_map_updates.append(
+                    _event_rows.map_update_row(update, function_code)
                 )
 
     def _ensure_slave_map(
@@ -701,6 +706,8 @@ def _map_cell_record(
         source_frame_id=_frame_pk(cell.last_source_frame_id),
         last_seen=cell.last_seen_at or observed_at,
         format_rule_id=_format_rule_pk(cell),
+        status=cell.status.value,
+        error_reason=cell.error_reason,
     )
 
 

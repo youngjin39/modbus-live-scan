@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, replace
+from datetime import datetime
 from typing import Any
 
 from modbus_live_scan.domain.map import SlaveMap
 from modbus_live_scan.domain.map_update import apply_transaction_fact
+from modbus_live_scan.protocol.adu import AduStatus, decode_adu
+from modbus_live_scan.protocol.direction_inference import infer_decode
 from modbus_live_scan.protocol.function_decode import (
     ExceptionPayload,
     FunctionDecode,
@@ -42,7 +45,12 @@ class ReplayRecord:
 
     @property
     def timestamp(self) -> object:
-        return self.record.get("timestamp") or self.record.get("captured_at")
+        return (
+            self.record.get("timestamp")
+            or self.record.get("captured_at")
+            or self.record.get("timestamp_end")
+            or self.record.get("timestamp_start")
+        )
 
     @property
     def timestamp_text(self) -> str:
@@ -129,13 +137,38 @@ def replay_to_slave_map(
     *,
     slave_address: int,
     initial_map: SlaveMap | None = None,
+    response_timeout_seconds: float | None = None,
 ) -> SlaveMap:
     source = ReplaySource(records)
     slave_map = initial_map if initial_map is not None else SlaveMap(slave_address=slave_address)
-    matcher = TransactionMatcher()
-    decodes_by_frame_id: dict[str, FunctionDecode] = {}
+    sessions: dict[tuple[object, object], tuple[TransactionMatcher, dict[str, FunctionDecode]]] = {}
 
-    for sequence_time, event in enumerate(source.events()):
+    events = tuple(source.events())
+    if events and all(_is_transaction_record(event.record) for event in events) and not any(
+        event.record.get("request_decode") or event.record.get("response_decode")
+        for event in events
+    ):
+        msg = "Transaction-only logs contain no values; replay a raw or decoded frame log instead."
+        raise ValueError(msg)
+
+    for sequence_time, event in enumerate(events):
+        session_key = (event.record.get("project_id"), event.record.get("session_id"))
+        if session_key not in sessions:
+            timeout = response_timeout_seconds
+            if timeout is None:
+                timeout_ms = event.record.get("response_timeout_ms")
+                timeout = float(timeout_ms) / 1000 if timeout_ms is not None else 1.0
+            sessions[session_key] = (TransactionMatcher(timeout_seconds=timeout), {})
+        matcher, decodes_by_frame_id = sessions[session_key]
+        if event.kind == "raw_frame":
+            normalized = _raw_frame_event(
+                event, matcher, _export_time(event.timestamp, float(sequence_time))
+            )
+            if normalized is None:
+                continue
+            event = normalized
+        if event.kind in {"raw_frame", "decoded_frame"}:
+            sequence_time = _export_time(event.timestamp, float(sequence_time))
         if _is_function_decoded_record(event.record):
             slave_map = _apply_function_decoded_event(
                 slave_map,
@@ -166,6 +199,7 @@ def _apply_function_decoded_event(
         slave_address=_required_int(event.record, "slave_address"),
         decoded=decoded,
         event_id=event.record_id,
+        dual_shape="dual_shape" in decoded.diagnostics,
     )
     updated = slave_map
     for fact in matcher.observe(frame):
@@ -197,6 +231,17 @@ def _apply_transaction_record(
 
 
 def function_decode_from_record(record: Mapping[str, Any]) -> FunctionDecode:
+    if record.get("type") == "decoded_frame":
+        fields = record.get("fields")
+        if not isinstance(fields, Mapping):
+            msg = "decoded frame fields must contain the stored decode payload"
+            raise ValueError(msg)
+        record = {
+            **fields,
+            "status": record.get("decode_status"),
+            "role": record.get("direction_inference"),
+            "diagnostics": record.get("diagnostics", ()),
+        }
     payload_record = _payload_record(record)
     return FunctionDecode(
         status=FunctionDecodeStatus(_required_string(record, "status")),
@@ -365,7 +410,38 @@ def _record_id(record: Mapping[str, Any], sequence: int) -> str:
 
 
 def _is_function_decoded_record(record: Mapping[str, Any]) -> bool:
-    return record.get("type") in {"function_decoded", "decoded_function"}
+    return record.get("type") in {"function_decoded", "decoded_function", "decoded_frame"}
+
+
+def _export_time(timestamp: object, fallback: float) -> float:
+    if isinstance(timestamp, int | float):
+        return float(timestamp)
+    if isinstance(timestamp, str):
+        try:
+            return datetime.fromisoformat(timestamp).timestamp()
+        except ValueError:
+            pass
+    return fallback
+
+
+def _raw_frame_event(
+    event: ReplayEvent, matcher: TransactionMatcher, timestamp: float,
+) -> ReplayEvent | None:
+    if event.record.get("timing_status") == "incomplete":
+        return None
+    adu = decode_adu(_bytes_from_hex(event.record.get("raw_hex")))
+    if adu.status != AduStatus.VALID or not adu.is_mappable_address:
+        return None
+    decoded = infer_decode(matcher, adu, event.record_id, timestamp)
+    return replace(
+        event,
+        record={
+            **asdict(decoded),
+            "type": "function_decoded",
+            "frame_id": event.record_id,
+            "slave_address": adu.slave_address,
+        },
+    )
 
 
 def _is_transaction_record(record: Mapping[str, Any]) -> bool:

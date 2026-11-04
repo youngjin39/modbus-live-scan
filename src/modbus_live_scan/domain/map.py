@@ -4,6 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import TYPE_CHECKING, Literal
+
+if TYPE_CHECKING:
+    from modbus_live_scan.domain.format_rules import DisplayRule
 
 
 class MapTable(StrEnum):
@@ -44,6 +48,7 @@ class ObservedRange:
 class DisplayMetadata:
     format_rule_id: str | None = None
     address_style: str | None = None
+    rule: DisplayRule | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,6 +71,7 @@ class MapCell:
     last_source_frame_id: str | None = None
     display: DisplayMetadata = DisplayMetadata()
     annotation: MapAnnotation = MapAnnotation()
+    error_reason: Literal["timeout", "exception"] | None = None
 
     @property
     def identity(self) -> tuple[int, MapTable, int]:

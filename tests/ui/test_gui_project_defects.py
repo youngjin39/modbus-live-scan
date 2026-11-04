@@ -275,7 +275,7 @@ def test_g5_picker_cancel_writes_nothing(app, tmp_path, name):
 @pytest.mark.parametrize('name', ['map_csv', 'raw_jsonl', 'decoded_jsonl',
                                   'transactions_jsonl', 'map_updates_jsonl'])
 @pytest.mark.parametrize(
-    'target_kind', ['database', '-journal', '-wal', '-shm', 'hardlink', 'case_alias'])
+    'target_kind', ['database', '-journal', '-wal', '-shm', '.lock', 'hardlink', 'case_alias'])
 def test_g6_export_refuses_database_and_sidecars(app, tmp_path, name, target_kind):
     path = tmp_path / 'p.sqlite'
     target = path if target_kind == 'database' else tmp_path / ('p.sqlite' + target_kind)
@@ -286,19 +286,22 @@ def test_g6_export_refuses_database_and_sidecars(app, tmp_path, name, target_kin
     try:
         if target_kind == 'hardlink':
             os.link(path, target)
-        elif target_kind not in ['database', 'case_alias']:
+        elif target_kind not in ['database', 'case_alias', '.lock']:
             # Create the sentinel when the save dialog returns: opening SQLite to list
             # sessions can legitimately clean up invalid journal/WAL fixtures.
             dialogs.on_save = lambda: target.write_bytes(b'protected-sidecar')
             dialogs.on_save()
         before = path.read_bytes()
-        target_before = target.read_bytes()
+        target_before = target.read_bytes() if target_kind != '.lock' else None
         action(window, name + '_export').trigger()
         assert path.read_bytes() == before
-        assert target.read_bytes() == target_before
+        if target_kind != '.lock':
+            assert target.read_bytes() == target_before
         assert window.statusBar().currentMessage() == (
             f'Export refused: {target} is the open project database.')
         if target_kind in ['database', 'hardlink', 'case_alias']:
+            # Release this window's project lock first; a second open is refused (U19).
+            window.close_project()
             assert ProjectController().open_project(path).is_project_open
     finally:
         window.close()
@@ -386,5 +389,43 @@ def test_g4_empty_sessions_default_to_newest_and_allow_selecting_failed_session(
         assert dialogs.pickers[0][3] == 0
         assert dialogs.saved_names == ['session-2-raw.jsonl']
         assert output.read_bytes() == b''
+    finally:
+        window.close()
+
+
+@pytest.mark.parametrize('failure', ['corrupt_json', sqlite3.OperationalError, KeyError, TypeError])
+def test_c6_open_project_keeps_controls_and_empty_logs_on_snapshot_error(
+        app, tmp_path, monkeypatch, failure):
+    path = tmp_path / 'p.sqlite'
+
+    class OpenDialogs:
+        def open_project_path(self, parent):
+            return path
+
+    window = MainWindow(ProjectController(), file_dialogs=OpenDialogs(),
+                        port_provider=lambda: [{'device': 'COM7'}])
+    try:
+        window.create_project(path)
+        seed_logs(path, failed=False)
+        window.close_project()
+        if failure == 'corrupt_json':
+            with sqlite3.connect(path) as conn:
+                conn.execute("UPDATE decoded_frames SET fields_json = '{broken'")
+        else:
+            def broken_snapshot(*args, **kwargs):
+                raise failure('broken snapshot')
+            monkeypatch.setattr(
+                'modbus_live_scan.ui.main_window.load_latest_event_rows', broken_snapshot)
+        window._handle_refresh_ports()
+        combo(window, 'port').setCurrentIndex(1)
+        window._handle_open_project()
+        assert window._project_controller.state.is_project_open
+        assert action(window, 'connect').isEnabled()
+        assert combo(window, 'baud').isEnabled()
+        for kind in ['raw', 'decoded', 'transactions', 'map_updates', 'diagnostics']:
+            view = window.findChild(QtWidgets.QTableView, f'{kind}_event_log_view')
+            assert view.model().rowCount() == 0
+        message = window.statusBar().currentMessage()
+        assert 'open' in message and 'Event logs unavailable:' in message
     finally:
         window.close()

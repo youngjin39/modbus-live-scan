@@ -91,6 +91,19 @@ class SessionRepository:
         self._conn.execute("PRAGMA foreign_keys = ON")
         self._require_current_schema()
 
+    def response_timeout_ms(self, session_id: int) -> int:
+        row = self._conn.execute(
+            """
+            SELECT serial_profiles.response_timeout_ms
+            FROM capture_sessions
+            LEFT JOIN serial_profiles
+              ON serial_profiles.id = capture_sessions.serial_profile_id
+            WHERE capture_sessions.id = ?
+            """,
+            (session_id,),
+        ).fetchone()
+        return int(row[0]) if row is not None and row[0] is not None else 1000
+
     def __enter__(self) -> SessionRepository:
         return self
 

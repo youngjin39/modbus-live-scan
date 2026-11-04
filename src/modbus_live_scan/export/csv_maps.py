@@ -173,7 +173,25 @@ def _cell_annotations(annotations: tuple[AnnotationRecord, ...]) -> dict[str, st
 
 
 def _bit_label_text(labels: tuple[BitLabelRecord, ...]) -> str:
-    return ";".join(f"{label.bit_index}:{label.label}" for label in labels)
+    entries = []
+    for label in sorted(labels, key=lambda label: label.bit_index):
+        entry = f"{label.bit_index}:{_escape_bit_text(label.label)}"
+        meanings = [
+            f"{value}={_escape_bit_text(text)}"
+            for value, text in ((0, label.zero_text), (1, label.one_text))
+            if text is not None
+        ]
+        if meanings:
+            entry += "[" + "|".join(meanings) + "]"
+        entries.append(entry)
+    return ";".join(entries)
+
+
+def _escape_bit_text(text: str) -> str:
+    escaped = text.replace("\\", "\\\\")
+    for delimiter in ";:[]|=":
+        escaped = escaped.replace(delimiter, "\\" + delimiter)
+    return escaped.replace("\n", "\\n").replace("\r", "\\r")
 
 
 def _optional_text(value: int | None) -> str:

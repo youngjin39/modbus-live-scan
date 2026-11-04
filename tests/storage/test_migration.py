@@ -87,7 +87,7 @@ def test_migrate_database_path_creates_initial_schema(tmp_path):
             column_type(conn, "frame_events", "raw_hex"),
             column_type(conn, "map_cells", "raw_value"),
         ) == (
-            1,
+            LATEST_SCHEMA_VERSION,
             EXPECTED_TABLES,
             "TEXT",
             "INTEGER",
@@ -121,7 +121,7 @@ def test_migrate_database_is_idempotent_without_schema_drift(tmp_path):
             schema_version(conn),
             conn.execute("select count(*) from schema_version").fetchone()[0],
             schema_snapshot(conn),
-        ) == (1, 1, first_snapshot)
+        ) == (LATEST_SCHEMA_VERSION, LATEST_SCHEMA_VERSION, first_snapshot)
 
 
 def test_migrate_database_rejects_future_schema_version():
@@ -134,14 +134,14 @@ def test_migrate_database_rejects_future_schema_version():
                 applied_at text not null
             );
             insert into schema_version(version, applied_at)
-            values (2, '2026-06-03T00:00:00Z');
+            values (3, '2026-06-03T00:00:00Z');
             """
         )
 
         with pytest.raises(MigrationError, match="newer schema version"):
             migrate_database(conn)
 
-        assert schema_version(conn) == 2
+        assert schema_version(conn) == 3
     finally:
         conn.close()
 

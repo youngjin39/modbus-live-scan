@@ -178,6 +178,26 @@ def test_status_display_is_not_color_only():
     )
 
 
+@pytest.mark.parametrize(
+    ("states", "expected"),
+    [
+        (((MapCellStatus.OBSERVED, None), (MapCellStatus.ERROR, "timeout")), "timeout"),
+        (((MapCellStatus.ERROR, "timeout"), (MapCellStatus.ERROR, "exception")), "exception"),
+        (((MapCellStatus.REQUESTED, None),), "timeout"),
+        (((MapCellStatus.STALE, None), (MapCellStatus.REQUESTED, None)), "quiet"),
+        ((), "quiet"),
+    ],
+)
+def test_slave_health_uses_error_reason_priority(states, expected):
+    cells = tuple(
+        MapCell(slave_address=17, table=MapTable.HOLDING_REGISTERS,
+                address=index, status=status, error_reason=reason)
+        for index, (status, reason) in enumerate(states)
+    )
+    model = ObservedSlavesModel((SlaveMap(slave_address=17, cells=cells),))
+    assert model.data(model.index(0, 0), ModelRoles.StatusRole) == expected
+
+
 def test_map_table_model_import_boundary_excludes_serial_and_pyserial():
     imported_modules = _imported_modules(map_table_model)
     imported_roots = {module.split(".", maxsplit=1)[0] for module in imported_modules}

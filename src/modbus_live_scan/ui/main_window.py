@@ -16,6 +16,7 @@ from modbus_live_scan.app.application import (
     ProjectController,
     ProjectWorkspaceState,
 )
+from modbus_live_scan.capture.event_rows import raw_row
 from modbus_live_scan.capture.live_capture import LiveCaptureCounters
 from modbus_live_scan.capture.serial_profiles import (
     DEFAULT_SERIAL_PROFILE,
@@ -27,6 +28,7 @@ from modbus_live_scan.capture.serial_profiles import (
 )
 from modbus_live_scan.domain.map import MapTable, SlaveMap
 from modbus_live_scan.export.csv_maps import MapExportSelection, export_selected_maps_csv
+from modbus_live_scan.storage.event_snapshot import load_latest_event_rows
 from modbus_live_scan.storage.map_repository import MapRepository
 from modbus_live_scan.storage.map_snapshot import load_project_slave_maps
 from modbus_live_scan.storage.session_repository import RawFrameEventRecord, SessionRepository
@@ -36,11 +38,12 @@ from modbus_live_scan.ui.capture_runner import (
     CaptureRunner,
     CaptureServiceFactory,
 )
+from modbus_live_scan.ui.cell_details_pane import CellDetailsPane
+from modbus_live_scan.ui.event_log_model import EventLogTableModel
 from modbus_live_scan.ui.export_actions import ExportActionService
 from modbus_live_scan.ui.map_table_model import MapTableModel, ModelRoles, ObservedSlavesModel
 from modbus_live_scan.ui.pixel_icons import load_pixel_icon
 
-_RAW_LOG_MAX_LINES = 2000
 _JSONL_EXPORTS = {
     "raw": ("Raw", "raw", "raw"),
     "decoded": ("Decoded", "decoded", "decoded"),
@@ -159,7 +162,6 @@ class MainWindow(QtWidgets.QMainWindow):
         self._capture_port = ""
         self._slave_maps: tuple[SlaveMap, ...] = ()
         self._selected_slave_address: int | None = None
-        self._raw_log_has_events = False
         self._file_dialogs = file_dialogs or QtFileDialogs()
         self._port_provider = port_provider
         self._help_opener = help_opener or _open_local_file
@@ -229,6 +231,7 @@ class MainWindow(QtWidgets.QMainWindow):
     def set_project_state(self, state: ProjectWorkspaceState) -> None:
         display_name = _project_display_name(state)
         controls_available = state.capture_controls_available
+        event_log_note = ""
 
         self._project_state_label.setText(display_name)
         self._rx_only_badge.setText(state.rx_only_text)
@@ -243,13 +246,25 @@ class MainWindow(QtWidgets.QMainWindow):
             self._data_bits_selector.setCurrentText(str(profile.data_bits))
             self._parity_selector.setCurrentText(profile.parity)
             self._stop_bits_selector.setCurrentText(format(profile.stop_bits, "g"))
+            self._response_timeout_selector.setValue(round(profile.response_timeout_seconds * 1000))
         self._apply_slave_maps(_stored_slave_maps(state))
+        if self._capture_state == "idle":
+            self._clear_event_logs()
+            if state.is_project_open:
+                try:
+                    with closing(sqlite3.connect(state.project_path)) as conn:
+                        event_rows = load_latest_event_rows(conn, state.project_id)
+                    for kind, rows in event_rows.items():
+                        self._event_log_models[kind].append_rows(rows)
+                except (sqlite3.Error, ValueError, KeyError, TypeError) as exc:
+                    self._clear_event_logs()
+                    event_log_note = f" Event logs unavailable: {exc}"
         self._update_capture_controls()
         if state.diagnostic:
-            self.statusBar().showMessage(state.diagnostic)
+            self.statusBar().showMessage(state.diagnostic + event_log_note)
         elif state.is_project_open:
             self.statusBar().showMessage(
-                f"Project {display_name} open. Select a COM port to start capture."
+                f"Project {display_name} open. Select a COM port to start capture.{event_log_note}"
             )
         else:
             self.statusBar().showMessage("No project open.")
@@ -444,6 +459,15 @@ class MainWindow(QtWidgets.QMainWindow):
         self._stop_bits_selector = _combo_box("stop_bits_selector", "Stop bits", ["1", "1.5", "2"])
         toolbar.addWidget(self._stop_bits_selector)
 
+        self._response_timeout_selector = QtWidgets.QSpinBox(self)
+        self._response_timeout_selector.setObjectName("response_timeout_selector")
+        self._response_timeout_selector.setAccessibleName("Response timeout")
+        self._response_timeout_selector.setToolTip("Set below the master's retry interval")
+        self._response_timeout_selector.setRange(10, 60000)
+        self._response_timeout_selector.setSuffix(" ms")
+        self._response_timeout_selector.setValue(1000)
+        toolbar.addWidget(self._response_timeout_selector)
+
         self._connect_button = QtWidgets.QPushButton("Connect", self)
         self._connect_button.setObjectName("connect_button")
         self._connect_button.setAccessibleName("Connect capture")
@@ -477,6 +501,7 @@ class MainWindow(QtWidgets.QMainWindow):
             self._data_bits_selector,
             self._parity_selector,
             self._stop_bits_selector,
+            self._response_timeout_selector,
         )
 
     def _handle_new_project(self) -> None:
@@ -628,11 +653,13 @@ class MainWindow(QtWidgets.QMainWindow):
                 f"{self._data_bits_selector.currentText()}"
                 f"{self._parity_selector.currentText()}"
                 f"{self._stop_bits_selector.currentText()}"
+                f" timeout {self._response_timeout_selector.value()} ms"
             ),
             baud_rate=_baud_rate(self._baud_selector.currentText()),
             data_bits=int(self._data_bits_selector.currentText()),
             parity=self._parity_selector.currentText(),
             stop_bits=float(self._stop_bits_selector.currentText()),
+            response_timeout_seconds=self._response_timeout_selector.value() / 1000,
         )
         validation = validate_serial_profile(profile)
         if not validation.is_valid:
@@ -651,8 +678,7 @@ class MainWindow(QtWidgets.QMainWindow):
         )
         self._capture_state = "capturing"
         self._capture_port = port
-        self._raw_event_log_view.setPlainText("Waiting for frames...")
-        self._raw_log_has_events = False
+        self._clear_event_logs()
         self._update_capture_controls()
         self.statusBar().showMessage(f"Capturing on {port} (RX-only).")
 
@@ -693,12 +719,16 @@ class MainWindow(QtWidgets.QMainWindow):
     def _apply_capture_progress(self, progress: CaptureProgress) -> None:
         if progress.status != "failed":
             self._diagnostics_summary.setPlainText(_counters_text(progress.counters))
-        if progress.new_raw_frames:
-            if not self._raw_log_has_events:
-                self._raw_event_log_view.clear()
-                self._raw_log_has_events = True
-            for frame in progress.new_raw_frames:
-                self._raw_event_log_view.appendPlainText(_raw_frame_line(frame))
+        self._event_log_models["raw"].append_rows(
+            tuple(raw_row(frame) for frame in progress.new_raw_frames)
+        )
+        for kind, rows in (
+            ("decoded", progress.new_decoded_frames),
+            ("transactions", progress.new_transactions),
+            ("map_updates", progress.new_map_updates),
+            ("diagnostics", progress.new_diagnostics),
+        ):
+            self._event_log_models[kind].append_rows(rows)
         if progress.slave_maps is not None:
             self._apply_slave_maps(progress.slave_maps)
 
@@ -738,8 +768,37 @@ class MainWindow(QtWidgets.QMainWindow):
             ),
             None,
         )
-        for model in self._map_table_models:
-            model.set_slave_map(selected)
+        tabs = self.findChild(QtWidgets.QTabWidget, "table_type_tabs")
+        for tab_index, model in enumerate(self._map_table_models):
+            table = tabs.widget(tab_index)
+            current = table.currentIndex()
+            address = current.data(int(ModelRoles.AddressRole)) if current.isValid() else None
+            same_slave = (selected is not None and model.slave_map is not None
+                          and selected.slave_address == model.slave_map.slave_address)
+            # A growing map resets its model. Restore the same address before notifying
+            # the inspector so a live refresh cannot erase pending edits for that cell.
+            with QtCore.QSignalBlocker(table.selectionModel()):
+                model.set_slave_map(selected)
+                if same_slave and address is not None:
+                    for row in range(model.rowCount()):
+                        index = model.index(row, 0)
+                        if index.data(int(ModelRoles.AddressRole)) == address:
+                            table.setCurrentIndex(index)
+                            break
+        self._update_cell_details()
+
+    def _update_cell_details(self, *_args) -> None:
+        if not hasattr(self, "_cell_details_pane"):
+            return
+        tabs = self.findChild(QtWidgets.QTabWidget, "table_type_tabs")
+        table = tabs.currentWidget()
+        index = table.currentIndex()
+        cell = index.data(int(ModelRoles.CellRole)) if index.isValid() else None
+        state = self._project_controller.state
+        self._cell_details_pane.set_context(state.project_path, state.project_id, cell)
+
+    def _handle_cell_details_saved(self) -> None:
+        self._apply_slave_maps(_stored_slave_maps(self._project_controller.state))
 
     def _handle_wiring_guide(self) -> None:
         guide_path = self._help_document_path
@@ -814,37 +873,17 @@ class MainWindow(QtWidgets.QMainWindow):
             table.horizontalHeader().setStretchLastSection(True)
             table.verticalHeader().setVisible(False)
             table.setAlternatingRowColors(True)
+            table.selectionModel().currentChanged.connect(self._update_cell_details)
             tabs.addTab(table, title)
+        tabs.currentChanged.connect(self._update_cell_details)
         layout.addWidget(tabs, 1)
         return pane
 
     def _build_right_pane(self) -> QtWidgets.QWidget:
-        pane = QtWidgets.QWidget(self)
-        pane.setObjectName("details_pane")
-        layout = QtWidgets.QVBoxLayout(pane)
-        layout.setContentsMargins(8, 8, 8, 8)
-        layout.setSpacing(8)
-
-        layout.addWidget(_section_label("Details"))
-        form = QtWidgets.QFormLayout()
-        form.setFieldGrowthPolicy(QtWidgets.QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
-        for label, value in (
-            ("Address", "None"),
-            ("Source", "No event selected"),
-            ("Format", "Raw"),
-            ("Bit labels", "None"),
-        ):
-            field = QtWidgets.QLabel(value, pane)
-            field.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
-            form.addRow(label, field)
-        layout.addLayout(form)
-
-        notes = QtWidgets.QPlainTextEdit(pane)
-        notes.setObjectName("details_notes")
-        notes.setReadOnly(True)
-        notes.setPlainText("No notes")
-        layout.addWidget(notes, 1)
-        return pane
+        self._cell_details_pane = CellDetailsPane(self)
+        self._cell_details_pane.message.connect(self.statusBar().showMessage)
+        self._cell_details_pane.saved.connect(self._handle_cell_details_saved)
+        return self._cell_details_pane
 
     def _build_event_log_dock(self) -> None:
         dock = QtWidgets.QDockWidget("Event Logs", self)
@@ -864,18 +903,65 @@ class MainWindow(QtWidgets.QMainWindow):
             "Map Updates": ("map_updates_event_log_view", "Map update evidence log"),
             "Diagnostics": ("diagnostics_event_log_view", "Diagnostic evidence log"),
         }
+        self._event_log_models = {}
         for title, (object_name, accessible_name) in event_logs.items():
-            view = QtWidgets.QPlainTextEdit(tabs)
+            kind = object_name.removesuffix("_event_log_view")
+            model = EventLogTableModel(kind, self)
+            self._event_log_models[kind] = model
+            view = QtWidgets.QTableView(tabs)
             view.setObjectName(object_name)
             view.setAccessibleName(accessible_name)
-            view.setReadOnly(True)
-            view.setPlainText("No events")
+            view.setToolTip(f"{title} evidence; select a related event to inspect map addresses")
+            view.setModel(model)
+            view.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows)
+            view.setSelectionMode(QtWidgets.QAbstractItemView.SelectionMode.SingleSelection)
+            view.setAlternatingRowColors(True)
+            view.verticalHeader().setVisible(False)
+            view.horizontalHeader().setStretchLastSection(True)
+            if kind in {"transactions", "map_updates"}:
+                view.selectionModel().currentChanged.connect(self._handle_event_selected)
             tabs.addTab(view, title)
-            if object_name == "raw_event_log_view":
-                view.setMaximumBlockCount(_RAW_LOG_MAX_LINES)
-                self._raw_event_log_view = view
         dock.setWidget(tabs)
         self.addDockWidget(QtCore.Qt.DockWidgetArea.BottomDockWidgetArea, dock)
+
+    def _clear_event_logs(self) -> None:
+        for model in self._event_log_models.values():
+            model.clear()
+
+    def _handle_event_selected(self, current: QtCore.QModelIndex, _previous) -> None:
+        if not current.isValid():
+            return
+        row = current.data(QtCore.Qt.ItemDataRole.UserRole)
+        if row is None or row.slave is None or row.table_name is None:
+            return
+        for index in range(self._slaves_model.rowCount()):
+            candidate = self._slaves_model.index(index, 0)
+            if candidate.data(int(ModelRoles.SlaveAddressRole)) == row.slave:
+                self._slave_list.setCurrentIndex(candidate)
+                break
+        tabs = self.findChild(QtWidgets.QTabWidget, "table_type_tabs")
+        for index, (_title, table) in enumerate(_MAP_TABLE_TABS):
+            if table.value != row.table_name:
+                continue
+            tabs.setCurrentIndex(index)
+            view = tabs.widget(index)
+            model = view.model()
+            selection = view.selectionModel()
+            selection.clearSelection()
+            first = None
+            for map_row in range(model.rowCount()):
+                cell = model.index(map_row, 0)
+                address = cell.data(int(ModelRoles.AddressRole))
+                if (row.start_address is not None and
+                        row.start_address <= address < row.start_address + row.quantity):
+                    selection.select(cell, QtCore.QItemSelectionModel.SelectionFlag.Select |
+                                     QtCore.QItemSelectionModel.SelectionFlag.Rows)
+                    if first is None:
+                        first = cell
+            if first is not None:
+                selection.setCurrentIndex(first, QtCore.QItemSelectionModel.SelectionFlag.NoUpdate)
+                view.scrollTo(first)
+            break
 
     def _apply_flat_workspace_style(self) -> None:
         self.setStyleSheet(
@@ -1112,7 +1198,7 @@ def _export_sessions(state: ProjectWorkspaceState) -> list[tuple[int, str, str, 
 def _is_database_export_target(path: Path, database: Path) -> bool:
     resolved = database.resolve()
     protected = [resolved, *(Path(str(resolved) + suffix)
-                             for suffix in ("-journal", "-wal", "-shm"))]
+                             for suffix in ("-journal", "-wal", "-shm", ".lock"))]
     target = os.path.normcase(str(path.resolve()))
     for candidate in protected:
         if target == os.path.normcase(str(candidate)):

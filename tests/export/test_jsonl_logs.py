@@ -79,20 +79,22 @@ def test_session_event_logs_export_as_compact_deterministic_jsonl():
                 '"timestamp_start":"2026-06-03T00:00:00.100Z",'
                 '"timestamp_end":"2026-06-03T00:00:00.110Z",'
                 '"raw_hex":"1103006B0002C69B","length":8,'
-                '"timing_status":"complete","crc_status":"valid"}\n'
+                '"timing_status":"complete","crc_status":"valid","response_timeout_ms":1000}\n'
                 '{"type":"raw_frame","project_id":1,"session_id":1,"frame_id":2,'
                 '"timestamp_start":"2026-06-03T00:00:00.200Z",'
                 '"timestamp_end":"2026-06-03T00:00:00.212Z",'
                 '"raw_hex":"110304000A010265F8","length":9,'
-                '"timing_status":"complete","crc_status":"valid"}\n'
+                '"timing_status":"complete","crc_status":"valid","response_timeout_ms":1000}\n'
             ),
             (
                 '{"type":"decoded_frame","project_id":1,"session_id":1,'
                 f'"decoded_frame_id":{decoded.id},"frame_id":2,'
+                '"timestamp_start":"2026-06-03T00:00:00.200Z",'
+                '"timestamp_end":"2026-06-03T00:00:00.212Z",'
                 '"slave_address":17,"function_code":3,'
                 '"direction_inference":"response","decode_status":"valid",'
                 '"fields":{"shape":"read_registers_response","registers":[10,258]},'
-                '"diagnostics":["odd_register_byte_count"]}\n'
+                '"diagnostics":["odd_register_byte_count"],"response_timeout_ms":1000}\n'
             ),
             (
                 '{"type":"transaction","project_id":1,"session_id":1,'

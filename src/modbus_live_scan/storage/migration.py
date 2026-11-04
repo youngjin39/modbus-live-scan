@@ -3,10 +3,11 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-LATEST_SCHEMA_VERSION = 1
+LATEST_SCHEMA_VERSION = 2
 
 _MIGRATION_FILES = {
     1: "001_initial.sql",
+    2: "002_response_timeout_and_cell_status.sql",
 }
 
 

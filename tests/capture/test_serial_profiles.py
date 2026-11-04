@@ -82,6 +82,7 @@ def test_profile_round_trips_to_existing_storage_fields():
             "parity": "E",
             "stop_bits": 1.0,
             "is_default": 1,
+            "response_timeout_ms": 1000,
         },
         SerialProfile(
             name="Passive RX 9600 8E1",

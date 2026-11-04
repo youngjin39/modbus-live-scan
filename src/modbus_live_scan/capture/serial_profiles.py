@@ -40,6 +40,7 @@ class SerialProfile:
     stop_bits: float
     read_timeout_seconds: float = DEFAULT_READ_TIMEOUT_SECONDS
     is_default: bool = False
+    response_timeout_seconds: float = 1.0
 
     def to_storage_fields(self) -> dict[str, int | float | str]:
         return {
@@ -49,6 +50,7 @@ class SerialProfile:
             "parity": self.parity.upper(),
             "stop_bits": float(self.stop_bits),
             "is_default": int(self.is_default),
+            "response_timeout_ms": round(self.response_timeout_seconds * 1000),
         }
 
     @classmethod
@@ -66,6 +68,7 @@ class SerialProfile:
             stop_bits=float(_field_value(fields, "stop_bits")),
             read_timeout_seconds=read_timeout_seconds,
             is_default=bool(_field_value(fields, "is_default")),
+            response_timeout_seconds=_response_timeout_ms(fields) / 1000,
         )
 
     def validate(self) -> ValidationResult:
@@ -157,6 +160,13 @@ def validate_serial_profile(profile: SerialProfile) -> ValidationResult:
                 message="read_timeout_seconds must be greater than 0",
             )
         )
+    if not 0.01 <= profile.response_timeout_seconds <= 60.0:
+        diagnostics.append(
+            ValidationDiagnostic(
+                field="response_timeout_seconds",
+                message="response_timeout_seconds must be between 0.01 and 60.0",
+            )
+        )
 
     return ValidationResult(tuple(diagnostics))
 
@@ -240,6 +250,12 @@ def _port_sort_key(port: PortInfo) -> tuple[int, int, str, str, str]:
     if normalized.startswith("COM") and normalized[3:].isdigit():
         return (0, int(normalized[3:]), normalized, port.description.lower(), port.hwid)
     return (1, 0, normalized, port.description.lower(), port.hwid)
+
+
+def _response_timeout_ms(fields: Mapping[str, Any] | object) -> int:
+    if isinstance(fields, Mapping):
+        return int(fields.get("response_timeout_ms", 1000))
+    return int(getattr(fields, "response_timeout_ms", 1000))
 
 
 def _field_value(fields: Mapping[str, Any] | object, name: str) -> Any:

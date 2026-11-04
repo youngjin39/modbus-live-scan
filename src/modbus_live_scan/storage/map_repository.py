@@ -36,6 +36,8 @@ class MapCellRecord:
     source_frame_id: int | None
     last_seen: str
     format_rule_id: int | None = None
+    status: str | None = None
+    error_reason: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +85,7 @@ class SerialProfileRecord:
     parity: str
     stop_bits: float
     is_default: int
+    response_timeout_ms: int = 1000
 
 
 class MapRepository:
@@ -145,7 +148,9 @@ class MapRepository:
             return None
         return _slave_map(row)
 
-    def upsert_map_cell(self, record: MapCellRecord) -> MapCellRecord:
+    def upsert_map_cell(
+        self, record: MapCellRecord, *, preserve_display: bool = False,
+    ) -> MapCellRecord:
         def write() -> MapCellRecord:
             self._conn.execute(
                 """
@@ -158,9 +163,11 @@ class MapRepository:
                     last_seen,
                     source_frame_id,
                     confidence,
-                    format_rule_id
+                    format_rule_id,
+                    status,
+                    error_reason
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(slave_map_id, table_name, address)
                 DO UPDATE SET
                     raw_value = COALESCE(excluded.raw_value, map_cells.raw_value),
@@ -189,7 +196,13 @@ class MapRepository:
                         THEN map_cells.confidence
                         ELSE excluded.confidence
                     END,
-                    format_rule_id = COALESCE(excluded.format_rule_id, map_cells.format_rule_id)
+                    format_rule_id = CASE WHEN ? THEN map_cells.format_rule_id
+                        ELSE COALESCE(excluded.format_rule_id, map_cells.format_rule_id) END,
+                    status = COALESCE(excluded.status, CASE
+                        WHEN excluded.confidence = 'invalid' THEN 'error'
+                        WHEN COALESCE(excluded.raw_value, map_cells.raw_value) IS NOT NULL
+                        THEN 'observed' ELSE 'requested' END),
+                    error_reason = excluded.error_reason
                 """,
                 (
                     record.slave_map_id,
@@ -201,6 +214,9 @@ class MapRepository:
                     record.source_frame_id,
                     record.confidence,
                     record.format_rule_id,
+                    record.status,
+                    record.error_reason,
+                    preserve_display,
                 ),
             )
             return self._map_cell_by_identity(
@@ -210,6 +226,23 @@ class MapRepository:
             )
 
         return self._run_write(write)
+
+    def attach_cell_format_rule(
+        self, *, project_id: int, slave_address: int, table_name: str,
+        address: int, format_rule_id: int,
+    ) -> None:
+        """Change user-owned display state without writing captured evidence."""
+        def write() -> None:
+            cursor = self._conn.execute(
+                """UPDATE map_cells SET format_rule_id = ?
+                WHERE slave_map_id IN (
+                    SELECT id FROM slave_maps WHERE project_id = ? AND slave_address = ?
+                ) AND table_name = ? AND address = ?""",
+                (format_rule_id, project_id, slave_address, table_name, address),
+            )
+            if cursor.rowcount != 1:
+                raise MapRepositoryError("Selected map cell no longer exists")
+        self._run_write(write)
 
     def list_map_cells(
         self,
@@ -228,7 +261,7 @@ class MapRepository:
                        confidence,
                        source_frame_id,
                        last_seen,
-                       format_rule_id
+                       format_rule_id, status, error_reason
                 FROM map_cells
                 WHERE slave_map_id = ?
                 ORDER BY table_name, address, id
@@ -247,7 +280,7 @@ class MapRepository:
                        confidence,
                        source_frame_id,
                        last_seen,
-                       format_rule_id
+                       format_rule_id, status, error_reason
                 FROM map_cells
                 WHERE slave_map_id = ? AND table_name = ?
                 ORDER BY address, id
@@ -516,17 +549,20 @@ class MapRepository:
         data_bits: int,
         parity: str,
         stop_bits: float,
+        response_timeout_ms: int = 1000,
     ) -> SerialProfileRecord:
         """Return the stored profile with these settings, adding one if needed."""
         row = self._conn.execute(
             """
-            SELECT id, name, baud_rate, data_bits, parity, stop_bits, is_default
+            SELECT id, name, baud_rate, data_bits, parity, stop_bits, is_default,
+                   response_timeout_ms
             FROM serial_profiles
             WHERE baud_rate = ? AND data_bits = ? AND parity = ? AND stop_bits = ?
+              AND response_timeout_ms = ?
             ORDER BY is_default DESC, id
             LIMIT 1
             """,
-            (baud_rate, data_bits, parity.upper(), float(stop_bits)),
+            (baud_rate, data_bits, parity.upper(), float(stop_bits), response_timeout_ms),
         ).fetchone()
         if row is not None:
             return _serial_profile(row)
@@ -540,11 +576,12 @@ class MapRepository:
                     data_bits,
                     parity,
                     stop_bits,
-                    is_default
+                    is_default,
+                    response_timeout_ms
                 )
-                VALUES (?, ?, ?, ?, ?, 0)
+                VALUES (?, ?, ?, ?, ?, 0, ?)
                 """,
-                (name, baud_rate, data_bits, parity.upper(), float(stop_bits)),
+                (name, baud_rate, data_bits, parity.upper(), float(stop_bits), response_timeout_ms),
             )
             return self._serial_profile_by_id(cursor.lastrowid)
 
@@ -553,7 +590,8 @@ class MapRepository:
     def get_default_serial_profile(self) -> SerialProfileRecord | None:
         row = self._conn.execute(
             """
-            SELECT id, name, baud_rate, data_bits, parity, stop_bits, is_default
+            SELECT id, name, baud_rate, data_bits, parity, stop_bits, is_default,
+                   response_timeout_ms
             FROM serial_profiles
             WHERE baud_rate = 9600
               AND data_bits = 8
@@ -599,7 +637,7 @@ class MapRepository:
                    confidence,
                    source_frame_id,
                    last_seen,
-                   format_rule_id
+                   format_rule_id, status, error_reason
             FROM map_cells
             WHERE slave_map_id = ? AND table_name = ? AND address = ?
             """,
@@ -663,7 +701,8 @@ class MapRepository:
     def _serial_profile_by_id(self, serial_profile_id: int) -> SerialProfileRecord:
         row = self._conn.execute(
             """
-            SELECT id, name, baud_rate, data_bits, parity, stop_bits, is_default
+            SELECT id, name, baud_rate, data_bits, parity, stop_bits, is_default,
+                   response_timeout_ms
             FROM serial_profiles
             WHERE id = ?
             """,
@@ -733,6 +772,8 @@ def _map_cell(row) -> MapCellRecord:
         source_frame_id=row[7],
         last_seen=row[8],
         format_rule_id=row[9],
+        status=row[10],
+        error_reason=row[11],
     )
 
 
@@ -784,6 +825,7 @@ def _serial_profile(row) -> SerialProfileRecord:
         parity=row[4],
         stop_bits=row[5],
         is_default=row[6],
+        response_timeout_ms=row[7],
     )
 
 

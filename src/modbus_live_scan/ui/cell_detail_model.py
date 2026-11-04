@@ -13,6 +13,7 @@ from PySide6.QtCore import (
 )
 
 from modbus_live_scan.domain.format_rules import (
+    BitLabel,
     DisplayMode,
     DisplayRule,
     format_cell_value,
@@ -80,6 +81,14 @@ _REFERENCE_BASES: dict[MapTable, int] = {
 
 
 @dataclass(frozen=True, slots=True)
+class BitLabelMeaning(BitLabel):
+    """Inspector label input that preserves optional stored 0/1 meanings."""
+
+    zero_text: str | None = None
+    one_text: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class CellDetailState:
     cell: MapCell | None
     display_rule: DisplayRule
@@ -122,7 +131,8 @@ class CellDetailState:
     def status(self) -> str:
         if self.cell is None:
             return ""
-        return self.cell.status.value
+        status = self.cell.status.value
+        return f"{status} ({self.cell.error_reason})" if self.cell.error_reason else status
 
     @property
     def confidence(self) -> str:
@@ -180,7 +190,7 @@ class CellDetailModel:
     ) -> None:
         self._cell = cell
         self._slave_map = slave_map
-        self._display_rule = _active_rule(display_rule)
+        self._display_rule = _active_rule(display_rule or (cell.display.rule if cell else None))
 
     @property
     def state(self) -> CellDetailState:
@@ -328,14 +338,22 @@ def _bit_label_rows(
         return ()
 
     formatted = format_cell_value(cell, _bit_display_rule(display_rule))
+    labels = {label.bit: label for label in display_rule.bit_labels}
     return tuple(
         _BitLabelRow(
             bit_index=bit.bit,
             label=bit.label or f"bit_{bit.bit}",
             active=bit.active,
+            zero_text=_bit_meaning(labels.get(bit.bit), "zero_text", "0"),
+            one_text=_bit_meaning(labels.get(bit.bit), "one_text", "1"),
         )
         for bit in formatted.bits
     )
+
+
+def _bit_meaning(label: object, field: str, fallback: str) -> str:
+    text = getattr(label, field, None)
+    return fallback if text is None else text
 
 
 def _bit_display_rule(display_rule: DisplayRule) -> DisplayRule:
@@ -395,6 +413,7 @@ def _optional_annotation_text(value: str | None) -> str | None:
 
 __all__ = [
     "BitLabelColumn",
+    "BitLabelMeaning",
     "BitLabelRoles",
     "BitLabelTableModel",
     "CellAnnotationEdit",

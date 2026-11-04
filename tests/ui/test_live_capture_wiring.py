@@ -69,7 +69,8 @@ def test_connect_captures_off_gui_thread_and_updates_workspace_until_stop(tmp_pa
         )
         _select_slave(window, 0)
         holding = _widget(window, qt_widgets.QTableView, "holding_registers_table").model()
-        raw_log = _widget(window, qt_widgets.QPlainTextEdit, "raw_event_log_view").toPlainText()
+        raw_model = _widget(window, qt_widgets.QTableView, "raw_event_log_view").model()
+        raw_log = " ".join(row.raw_hex for row in raw_model.rows)
         diagnostics = _widget(window, qt_widgets.QPlainTextEdit, "diagnostics_summary")
 
         _action(window, "stop_action").trigger()

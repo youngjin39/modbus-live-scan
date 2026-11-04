@@ -94,21 +94,21 @@ def test_map_table_tabs_and_event_evidence_views_have_accessible_names():
             _widget(window, qt_widgets.QTableView, "input_registers_table").accessibleName(),
             _widget(window, qt_widgets.QTableView, "holding_registers_table").accessibleName(),
             event_tabs.accessibleName(),
-            _widget(window, qt_widgets.QPlainTextEdit, "raw_event_log_view").accessibleName(),
-            _widget(window, qt_widgets.QPlainTextEdit, "decoded_event_log_view").accessibleName(),
+            _widget(window, qt_widgets.QTableView, "raw_event_log_view").accessibleName(),
+            _widget(window, qt_widgets.QTableView, "decoded_event_log_view").accessibleName(),
             _widget(
                 window,
-                qt_widgets.QPlainTextEdit,
+                qt_widgets.QTableView,
                 "transactions_event_log_view",
             ).accessibleName(),
             _widget(
                 window,
-                qt_widgets.QPlainTextEdit,
+                qt_widgets.QTableView,
                 "map_updates_event_log_view",
             ).accessibleName(),
             _widget(
                 window,
-                qt_widgets.QPlainTextEdit,
+                qt_widgets.QTableView,
                 "diagnostics_event_log_view",
             ).accessibleName(),
         ) == (

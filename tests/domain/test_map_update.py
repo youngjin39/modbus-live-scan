@@ -1,5 +1,6 @@
 import ast
 import inspect
+from dataclasses import replace
 
 import pytest
 
@@ -204,7 +205,11 @@ def test_unanswered_read_preserves_existing_value_provenance(state):
         observed_at="stop-time",
     )
 
-    assert updated.get_cell(MapTable.HOLDING_REGISTERS, 0x006B) == existing
+    expected = (
+        replace(existing, status=MapCellStatus.ERROR, error_reason="timeout")
+        if state == TransactionState.TIMEOUT else existing
+    )
+    assert updated.get_cell(MapTable.HOLDING_REGISTERS, 0x006B) == expected
     assert updated.get_cell(MapTable.HOLDING_REGISTERS, 0x006C).raw_value is None
     assert updated.get_cell(MapTable.HOLDING_REGISTERS, 0x006C).status == MapCellStatus.REQUESTED
 

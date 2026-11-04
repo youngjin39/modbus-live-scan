@@ -369,11 +369,14 @@ def _slave_address(slave_map: SlaveMap) -> int:
 
 def _slave_status(cells: tuple[MapCell, ...]) -> str:
     statuses = {cell.status for cell in cells}
-    if MapCellStatus.ERROR in statuses:
+    errors = tuple(cell for cell in cells if cell.status == MapCellStatus.ERROR)
+    if any(cell.error_reason != "timeout" for cell in errors):
         return "exception"
+    if any(cell.error_reason == "timeout" for cell in errors):
+        return "timeout"
     if MapCellStatus.OBSERVED in statuses:
         return "active"
-    if MapCellStatus.REQUESTED in statuses:
+    if statuses == {MapCellStatus.REQUESTED}:
         return "timeout"
     return "quiet"
 
@@ -392,6 +395,8 @@ def _display_text(cell: MapCell, column: MapTableColumn) -> str:
     if column == MapTableColumn.BIT_SUMMARY:
         return _bit_summary_text(cell)
     if column == MapTableColumn.STATUS:
+        if cell.status == MapCellStatus.ERROR and cell.error_reason is not None:
+            return f"error ({cell.error_reason})"
         return cell.status.value
     if column == MapTableColumn.CONFIDENCE:
         return cell.confidence.value
@@ -422,13 +427,17 @@ def _raw_value_text(raw_value: RawValue | None) -> str:
 
 
 def _display_value_text(cell: MapCell) -> str:
-    return format_cell_value(cell).text
+    return format_cell_value(cell, cell.display.rule).text
 
 
 def _bit_summary_text(cell: MapCell) -> str:
     if cell.raw_value is None:
         return ""
-    return format_cell_value(cell, DisplayRule(mode=DisplayMode.BIT_LIST)).text
+    rule = cell.display.rule or DisplayRule()
+    return format_cell_value(cell, DisplayRule(
+        mode=DisplayMode.BIT_LIST, bit_labels=rule.bit_labels,
+        include_inactive_bits=rule.include_inactive_bits,
+    )).text
 
 
 def _source_frame_id(cell: MapCell) -> str:

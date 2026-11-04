@@ -27,6 +27,7 @@ Qt = qt_core.Qt
 from modbus_live_scan.ui import cell_detail_model  # noqa: E402
 from modbus_live_scan.ui.cell_detail_model import (  # noqa: E402
     BitLabelColumn,
+    BitLabelMeaning,
     BitLabelRoles,
     BitLabelTableModel,
     CellDetailModel,
@@ -116,6 +117,31 @@ def test_bit_label_rows_expose_state_text_and_stable_defaults():
         (2, "fault", True, "0", "1", "2:fault=1"),
         (3, "bit_3", False, "0", "1", "3:bit_3=0"),
     )
+
+
+def test_bit_label_rows_show_meanings_in_display_and_roles_with_numeric_fallback():
+    model = BitLabelTableModel(
+        cell=_holding_speed_cell(),
+        display_rule=DisplayRule(
+            bit_labels=(
+                BitLabelMeaning(0, "run", "Stopped", "Running"),
+                BitLabelMeaning(1, "ready", None, "Ready"),
+                BitLabelMeaning(2, "fault", "", None),
+            ),
+            include_inactive_bits=True,
+        ),
+    )
+
+    assert [_bit_row(model, row)[3:5] for row in range(4)] == [
+        ("Stopped", "Running"), ("0", "Ready"), ("", "1"), ("0", "1")
+    ]
+    assert [
+        (
+            model.data(model.index(row, BitLabelColumn.ZERO_TEXT)),
+            model.data(model.index(row, BitLabelColumn.ONE_TEXT)),
+        )
+        for row in range(4)
+    ] == [("Stopped", "Running"), ("0", "Ready"), ("", "1"), ("0", "1")]
 
 
 def test_annotation_edits_return_new_immutable_cell_and_map_snapshots():

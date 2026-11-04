@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import errno
+import os
 import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -17,6 +19,49 @@ _PROJECT_TABLES = frozenset({"schema_version", "projects", "capture_sessions", "
 
 class ProjectDatabaseError(RuntimeError):
     """Raised when a project database path cannot be opened."""
+
+
+class _ProjectInUseError(ProjectDatabaseError):
+    """A different controller holds the project's operating-system lock."""
+
+
+class _ProjectLock:
+    def __init__(self, database_path: Path) -> None:
+        self._file = Path(f"{database_path}.lock").open("a+b")
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                self._file.seek(0)
+                msvcrt.locking(self._file.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(self._file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            self._file.close()
+            if exc.errno in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                raise _ProjectInUseError(
+                    f"Project is open in another Modbus Live Scan window: {database_path}"
+                ) from exc
+            raise
+
+    def close(self) -> None:
+        if self._file.closed:
+            return
+        try:
+            self._file.seek(0)
+            if os.name == "nt":
+                import msvcrt
+
+                msvcrt.locking(self._file.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(self._file.fileno(), fcntl.LOCK_UN)
+        finally:
+            # Keep the file: unlinking it could let another opener lock a different inode.
+            self._file.close()
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,6 +83,7 @@ class ProjectController:
     def __init__(self, clock: Callable[[], str] | None = None) -> None:
         self._clock = clock or _utc_timestamp
         self._state = closed_project_state()
+        self._project_lock: _ProjectLock | None = None
 
     @property
     def state(self) -> ProjectWorkspaceState:
@@ -55,6 +101,9 @@ class ProjectController:
         return self._open_database(Path(database_path), project_name=None, create=False)
 
     def close_project(self) -> ProjectWorkspaceState:
+        if self._project_lock is not None:
+            self._project_lock.close()
+            self._project_lock = None
         self._state = closed_project_state()
         return self._state
 
@@ -65,9 +114,22 @@ class ProjectController:
         project_name: str | None,
         create: bool,
     ) -> ProjectWorkspaceState:
+        if (
+            not create
+            and self._state.project_path is not None
+            and self._state.project_path.resolve() == database_path.resolve()
+        ):
+            return self._state
+        self.close_project()
+        project_lock = None
         try:
             if not create and not database_path.exists():
                 raise ProjectDatabaseError(f"database path does not exist: {database_path}")
+            _require_project_database_target(database_path, create=create)
+
+            project_lock = _ProjectLock(database_path)
+            # Recheck after acquiring the lock: another process may have created
+            # the database between the initial read-only guard and acquisition.
             _require_project_database_target(database_path, create=create)
 
             schema_version = migration.migrate_database(database_path)
@@ -75,12 +137,18 @@ class ProjectController:
                 database_path,
                 project_name=project_name,
             )
+        except _ProjectInUseError as exc:
+            self._state = closed_project_state(diagnostic=str(exc))
+            return self._state
         except (OSError, ProjectDatabaseError, sqlite3.Error, migration.MigrationError) as exc:
+            if project_lock is not None:
+                project_lock.close()
             self._state = closed_project_state(
                 diagnostic=f"Could not open project database: {exc}"
             )
             return self._state
 
+        self._project_lock = project_lock
         self._state = ProjectWorkspaceState(
             project_path=database_path,
             project_id=project_id,

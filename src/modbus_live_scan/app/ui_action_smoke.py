@@ -67,6 +67,14 @@ def run_ui_action_smoke(output_dir: str | Path) -> UiActionSmokeResult:
         app.processEvents()
 
         _action(window, "new_project_action").trigger()
+        timeout = window.findChild(QtWidgets.QSpinBox, "response_timeout_selector")
+        details = window.findChild(QtWidgets.QWidget, "cell_details_pane")
+        event_tables = [
+            window.findChild(QtWidgets.QTableView, f"{kind}_event_log_view")
+            for kind in ("raw", "decoded", "transactions", "map_updates", "diagnostics")
+        ]
+        if timeout is None or details is None or any(view is None for view in event_tables):
+            raise UiActionSmokeError("missing timeout, cell details, or event table controls")
         _action(window, "refresh_ports_action").trigger()
         _action(window, "map_csv_export_action").trigger()
         _action(window, "raw_jsonl_export_action").trigger()

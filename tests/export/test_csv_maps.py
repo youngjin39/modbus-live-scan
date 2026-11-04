@@ -197,7 +197,7 @@ def test_export_selected_table_rows_are_ordered_and_spreadsheet_readable():
                     "raw_value": "5",
                     "display_value": "0:run=1, 2:fault=1",
                     "display_mode": "bit_list",
-                    "bit_labels": "0:run;2:fault",
+                    "bit_labels": "0:run[0=stopped|1=running];2:fault",
                     "confidence": "confirmed",
                     "source_frame_id": str(source_frame_id),
                     "last_seen": "2026-06-03T00:00:00.250Z",
@@ -236,6 +236,20 @@ def test_export_all_selected_tables_returns_header_only_for_missing_maps():
         assert output == ",".join(CSV_MAP_HEADER) + "\r\n"
     finally:
         conn.close()
+
+
+def test_bit_label_meanings_are_sorted_escaped_and_preserve_missing_and_empty_text():
+    labels = (
+        BitLabelRecord(0, 1, 3, "plain", None, None),
+        BitLabelRecord(0, 1, 1, "Fault", "Normal", "Fault"),
+        BitLabelRecord(0, 1, 2, "a;:[|]=\\\n", "", None),
+        BitLabelRecord(0, 1, 0, "ready", None, "yes\r"),
+    )
+
+    assert csv_maps._bit_label_text(labels) == (
+        "0:ready[1=yes\\r];1:Fault[0=Normal|1=Fault];"
+        "2:a\\;\\:\\[\\|\\]\\=\\\\\\n[0=];3:plain"
+    )
 
 
 def test_csv_map_export_imports_only_csv_domain_and_storage_boundaries():

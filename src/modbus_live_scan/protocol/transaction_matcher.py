@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 
 from modbus_live_scan.protocol.function_decode import (
@@ -38,6 +38,7 @@ class ObservedFrame:
     slave_address: int
     decoded: FunctionDecode
     event_id: str | None = None
+    dual_shape: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,6 +54,8 @@ class TransactionFact:
     response_frame_id: str | None = None
     exception_code: int | None = None
     diagnostics: tuple[str, ...] = ()
+    stopped: bool = False
+    dual_shape: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +85,14 @@ class TransactionMatcher:
     def pending_count(self) -> int:
         return len(self._pending)
 
+    def has_pending_write_target(self, frame: ObservedFrame) -> bool:
+        return any(
+            pending.frame.timestamp <= frame.timestamp
+            and not self._is_timed_out(pending, frame.timestamp)
+            and _is_same_write_target(pending.signature, frame)
+            for pending in self._pending
+        )
+
     def observe(self, frame: ObservedFrame) -> tuple[TransactionFact, ...]:
         facts = list(self.expire(frame.timestamp))
         if frame.decoded.role == MessageRole.REQUEST:
@@ -99,7 +110,12 @@ class TransactionMatcher:
         remaining: list[_PendingRequest] = []
         for pending in self._pending:
             if all_pending or self._is_timed_out(pending, now):
-                facts.append(_pending_fact(TransactionState.TIMEOUT, pending, now))
+                state = (
+                    TransactionState.AMBIGUOUS
+                    if pending.frame.dual_shape
+                    else TransactionState.TIMEOUT
+                )
+                facts.append(replace(_pending_fact(state, pending, now), stopped=all_pending))
             else:
                 remaining.append(pending)
         self._pending = remaining
@@ -248,6 +264,26 @@ def _is_compatible_response(signature: _RequestSignature, frame: ObservedFrame) 
     return False
 
 
+def _is_same_write_target(signature: _RequestSignature, frame: ObservedFrame) -> bool:
+    if (
+        signature.slave_address != frame.slave_address
+        or signature.function_code != frame.decoded.base_function_code
+    ):
+        return False
+    payload = frame.decoded.payload
+    if isinstance(payload, WriteSinglePayload):
+        return (
+            signature.shape == FunctionShape.WRITE_SINGLE
+            and signature.start_address == payload.address
+        )
+    if isinstance(payload, WriteMultipleResponsePayload):
+        return (
+            signature.shape == FunctionShape.WRITE_MULTIPLE_REQUEST
+            and signature.start_address == payload.start_address
+        )
+    return False
+
+
 def _is_compatible_read_response(
     signature: _RequestSignature,
     payload: ReadBitsResponsePayload | ReadRegistersResponsePayload,
@@ -319,6 +355,7 @@ def _pending_fact(
         start_address=pending.signature.start_address,
         quantity=pending.signature.quantity,
         request_frame_id=pending.frame.frame_id,
+        dual_shape=pending.frame.dual_shape,
     )
 
 
