@@ -94,11 +94,11 @@ class TransactionMatcher:
         facts.append(_ambiguous_fact(frame, "unsupported_message_role"))
         return tuple(facts)
 
-    def expire(self, now: float) -> tuple[TransactionFact, ...]:
+    def expire(self, now: float, *, all_pending: bool = False) -> tuple[TransactionFact, ...]:
         facts: list[TransactionFact] = []
         remaining: list[_PendingRequest] = []
         for pending in self._pending:
-            if self._is_timed_out(pending, now):
+            if all_pending or self._is_timed_out(pending, now):
                 facts.append(_pending_fact(TransactionState.TIMEOUT, pending, now))
             else:
                 remaining.append(pending)

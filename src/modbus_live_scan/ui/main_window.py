@@ -5,6 +5,7 @@ from __future__ import annotations
 import sqlite3
 import sys
 from collections.abc import Callable
+from contextlib import closing
 from pathlib import Path
 from typing import Protocol
 
@@ -14,12 +15,35 @@ from modbus_live_scan.app.application import (
     ProjectController,
     ProjectWorkspaceState,
 )
-from modbus_live_scan.capture.serial_profiles import PortProvider, discover_serial_ports
+from modbus_live_scan.capture.live_capture import LiveCaptureCounters
+from modbus_live_scan.capture.serial_profiles import (
+    PortProvider,
+    SerialProfile,
+    discover_serial_ports,
+    validate_serial_profile,
+)
+from modbus_live_scan.domain.map import MapTable, SlaveMap
 from modbus_live_scan.export.csv_maps import MapExportSelection, export_selected_maps_csv
 from modbus_live_scan.export.jsonl_logs import export_raw_frame_events_jsonl
 from modbus_live_scan.storage.map_repository import MapRepository
-from modbus_live_scan.storage.session_repository import SessionRepository
+from modbus_live_scan.storage.map_snapshot import load_project_slave_maps
+from modbus_live_scan.storage.session_repository import RawFrameEventRecord, SessionRepository
+from modbus_live_scan.ui.capture_runner import (
+    CaptureProgress,
+    CaptureRequest,
+    CaptureRunner,
+    CaptureServiceFactory,
+)
+from modbus_live_scan.ui.map_table_model import MapTableModel, ModelRoles, ObservedSlavesModel
 from modbus_live_scan.ui.pixel_icons import load_pixel_icon
+
+_RAW_LOG_MAX_LINES = 2000
+_MAP_TABLE_TABS = (
+    ("Coils", MapTable.COILS),
+    ("Discrete Inputs", MapTable.DISCRETE_INPUTS),
+    ("Input Registers", MapTable.INPUT_REGISTERS),
+    ("Holding Registers", MapTable.HOLDING_REGISTERS),
+)
 
 
 class MainWindowFileDialogs(Protocol):
@@ -86,14 +110,22 @@ class MainWindow(QtWidgets.QMainWindow):
         port_provider: PortProvider | None = None,
         help_opener: HelpOpener | None = None,
         help_document_path: Path | None = None,
+        capture_service_factory: CaptureServiceFactory | None = None,
     ) -> None:
         super().__init__()
         self._project_controller = project_controller
+        self._capture_runner = CaptureRunner(capture_service_factory, self)
+        self._capture_runner.progressed.connect(self._handle_capture_progress)
+        self._capture_runner.finished.connect(self._handle_capture_finished)
+        self._capture_state = "idle"
+        self._capture_port = ""
+        self._slave_maps: tuple[SlaveMap, ...] = ()
+        self._selected_slave_address: int | None = None
+        self._raw_log_has_events = False
         self._file_dialogs = file_dialogs or QtFileDialogs()
         self._port_provider = port_provider
         self._help_opener = help_opener or _open_local_file
         self._help_document_path = help_document_path or _resolve_help_document_path()
-        self._project_controls: list[QtWidgets.QWidget] = []
         self._project_actions: list[QtGui.QAction] = []
 
         self.setObjectName("main_window")
@@ -133,6 +165,19 @@ class MainWindow(QtWidgets.QMainWindow):
         self.set_project_state(state)
         return state
 
+    def closeEvent(self, event: QtGui.QCloseEvent) -> None:
+        if self._capture_runner.is_running:
+            self.statusBar().showMessage("Stopping capture before exit...")
+            if not self._capture_runner.stop_and_wait():
+                # Closing now would destroy a running capture thread.
+                self.statusBar().showMessage(
+                    "Capture is still stopping; close the window again in a moment."
+                )
+                event.ignore()
+                return
+            self._capture_state = "idle"
+        super().closeEvent(event)
+
     def keyPressEvent(self, event: QtGui.QKeyEvent) -> None:
         if (
             event.key() == QtCore.Qt.Key.Key_F5
@@ -151,14 +196,11 @@ class MainWindow(QtWidgets.QMainWindow):
         self._rx_only_badge.setText(state.rx_only_text)
         self._close_project_action.setEnabled(state.is_project_open)
 
-        for widget in self._project_controls:
-            widget.setEnabled(controls_available)
         for action in self._project_actions:
             action.setEnabled(controls_available)
 
-        self._connect_action.setEnabled(False)
-        self._stop_action.setEnabled(False)
-        self._connect_button.setEnabled(False)
+        self._apply_slave_maps(_stored_slave_maps(state))
+        self._update_capture_controls()
         if state.diagnostic:
             self.statusBar().showMessage(state.diagnostic)
         elif state.is_project_open:
@@ -287,6 +329,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self._map_csv_export_action.triggered.connect(self._handle_map_csv_export)
         self._raw_jsonl_export_action.triggered.connect(self._handle_raw_jsonl_export)
         self._wiring_guide_action.triggered.connect(self._handle_wiring_guide)
+        self._connect_action.triggered.connect(self._handle_connect)
+        self._stop_action.triggered.connect(self._handle_stop)
 
     def _build_connection_toolbar(self) -> None:
         toolbar = QtWidgets.QToolBar("Connection", self)
@@ -313,6 +357,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._port_selector.setAccessibleName("COM port")
         self._port_selector.addItem("Select COM port")
         self._port_selector.setMinimumWidth(132)
+        self._port_selector.currentIndexChanged.connect(self._update_capture_controls)
         toolbar.addWidget(self._port_selector)
 
         self._refresh_ports_button = QtWidgets.QPushButton(self)
@@ -341,7 +386,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._connect_button.setAccessibleName("Connect capture")
         self._connect_button.setToolTip("Connect RX capture")
         self._connect_button.setIcon(load_pixel_icon("connect_rx"))
-        self._connect_button.clicked.connect(self._connect_action.trigger)
+        self._connect_button.clicked.connect(self._handle_connect_button)
         toolbar.addWidget(self._connect_button)
 
         self._rx_only_badge = QtWidgets.QLabel("RX-only", self)
@@ -362,16 +407,13 @@ class MainWindow(QtWidgets.QMainWindow):
         self._wiring_guide_button.clicked.connect(self._wiring_guide_action.trigger)
         toolbar.addWidget(self._wiring_guide_button)
 
-        self._project_controls.extend(
-            [
-                self._port_selector,
-                self._refresh_ports_button,
-                self._baud_selector,
-                self._data_bits_selector,
-                self._parity_selector,
-                self._stop_bits_selector,
-                self._connect_button,
-            ]
+        self._serial_setting_controls: tuple[QtWidgets.QWidget, ...] = (
+            self._port_selector,
+            self._refresh_ports_button,
+            self._baud_selector,
+            self._data_bits_selector,
+            self._parity_selector,
+            self._stop_bits_selector,
         )
 
     def _handle_new_project(self) -> None:
@@ -438,6 +480,158 @@ class MainWindow(QtWidgets.QMainWindow):
             return
         self.statusBar().showMessage(f"Exported raw JSONL to {Path(path)}")
 
+    def _update_capture_controls(self) -> None:
+        state = self._project_controller.state
+        project_open = state.capture_controls_available
+        idle = self._capture_state == "idle"
+        capturing = self._capture_state == "capturing"
+        can_connect = project_open and idle and self._port_selector.currentIndex() > 0
+
+        for widget in self._serial_setting_controls:
+            widget.setEnabled(project_open and idle)
+        self._refresh_ports_action.setEnabled(project_open and idle)
+        self._new_project_action.setEnabled(idle)
+        self._open_project_action.setEnabled(idle)
+        self._close_project_action.setEnabled(idle and state.is_project_open)
+        self._connect_action.setEnabled(can_connect)
+        self._stop_action.setEnabled(capturing)
+        self._connect_button.setText("Connect" if idle else "Stop")
+        self._connect_button.setEnabled(capturing or can_connect)
+
+    def _handle_connect_button(self) -> None:
+        if self._capture_state == "capturing":
+            self._stop_action.trigger()
+        else:
+            self._connect_action.trigger()
+
+    def _handle_connect(self) -> None:
+        state = self._project_controller.state
+        if self._capture_state != "idle" or state.project_path is None or state.project_id is None:
+            return
+        if self._port_selector.currentIndex() <= 0:
+            self.statusBar().showMessage("Select a COM port before connecting.")
+            return
+
+        port = self._port_selector.currentText()
+        profile = SerialProfile(
+            name=(
+                f"{port} {self._baud_selector.currentText()} "
+                f"{self._data_bits_selector.currentText()}"
+                f"{self._parity_selector.currentText()}"
+                f"{self._stop_bits_selector.currentText()}"
+            ),
+            baud_rate=int(self._baud_selector.currentText()),
+            data_bits=int(self._data_bits_selector.currentText()),
+            parity=self._parity_selector.currentText(),
+            stop_bits=float(self._stop_bits_selector.currentText()),
+        )
+        validation = validate_serial_profile(profile)
+        if not validation.is_valid:
+            self.statusBar().showMessage(
+                f"Serial settings are not supported: {validation.diagnostics[0].message}"
+            )
+            return
+
+        self._capture_runner.start(
+            CaptureRequest(
+                database_path=state.project_path,
+                project_id=state.project_id,
+                port=port,
+                profile=profile,
+            )
+        )
+        self._capture_state = "capturing"
+        self._capture_port = port
+        self._raw_event_log_view.setPlainText("Waiting for frames...")
+        self._raw_log_has_events = False
+        self._update_capture_controls()
+        self.statusBar().showMessage(f"Capturing on {port} (RX-only).")
+
+    def _handle_stop(self) -> None:
+        if self._capture_state != "capturing":
+            return
+        self._capture_state = "stopping"
+        self._capture_runner.request_stop()
+        self._update_capture_controls()
+        self.statusBar().showMessage("Stopping capture...")
+
+    def _handle_capture_progress(self, progress: CaptureProgress) -> None:
+        self._apply_capture_progress(progress)
+        if self._capture_state == "capturing":
+            counters = progress.counters
+            self.statusBar().showMessage(
+                f"Capturing on {self._capture_port} (RX-only): "
+                f"{counters.raw_frames} frames, {counters.valid_frames} valid, "
+                f"{counters.invalid_frames} invalid."
+            )
+
+    def _handle_capture_finished(self, outcome: CaptureProgress) -> None:
+        self._apply_capture_progress(outcome)
+        self._capture_state = "idle"
+        self._update_capture_controls()
+        if outcome.status == "stopped":
+            self.statusBar().showMessage(
+                f"Capture stopped: {outcome.counters.raw_frames} frames saved."
+            )
+        elif outcome.status == "failed":
+            self.statusBar().showMessage(outcome.message)
+        else:
+            self.statusBar().showMessage(
+                f"Capture error on {self._capture_port}: {outcome.message}. "
+                "Check the adapter, then connect again."
+            )
+
+    def _apply_capture_progress(self, progress: CaptureProgress) -> None:
+        if progress.status != "failed":
+            self._diagnostics_summary.setPlainText(_counters_text(progress.counters))
+        if progress.new_raw_frames:
+            if not self._raw_log_has_events:
+                self._raw_event_log_view.clear()
+                self._raw_log_has_events = True
+            for frame in progress.new_raw_frames:
+                self._raw_event_log_view.appendPlainText(_raw_frame_line(frame))
+        if progress.slave_maps is not None:
+            self._apply_slave_maps(progress.slave_maps)
+
+    def _apply_slave_maps(self, slave_maps: tuple[SlaveMap, ...]) -> None:
+        self._slave_maps = slave_maps
+        selected = self._selected_slave_address
+        self._slaves_model.set_slave_maps(slave_maps)
+        self._slave_list_empty_label.setVisible(not slave_maps)
+        addresses = [slave_map.slave_address for slave_map in sorted(
+            slave_maps,
+            key=lambda slave_map: slave_map.slave_address,
+        )]
+        if selected not in addresses:
+            selected = addresses[0] if addresses else None
+        self._selected_slave_address = selected
+        if selected is not None:
+            self._slave_list.setCurrentIndex(
+                self._slaves_model.index(addresses.index(selected), 0)
+            )
+        self._show_selected_slave_map()
+
+    def _handle_slave_selected(self, current: QtCore.QModelIndex, _previous) -> None:
+        if not current.isValid():
+            return
+        address = current.data(int(ModelRoles.SlaveAddressRole))
+        if address is None or address == self._selected_slave_address:
+            return
+        self._selected_slave_address = int(address)
+        self._show_selected_slave_map()
+
+    def _show_selected_slave_map(self) -> None:
+        selected = next(
+            (
+                slave_map
+                for slave_map in self._slave_maps
+                if slave_map.slave_address == self._selected_slave_address
+            ),
+            None,
+        )
+        for model in self._map_table_models:
+            model.set_slave_map(selected)
+
     def _handle_wiring_guide(self) -> None:
         guide_path = self._help_document_path
         if not guide_path.exists():
@@ -468,17 +662,23 @@ class MainWindow(QtWidgets.QMainWindow):
         layout.setSpacing(8)
 
         layout.addWidget(_section_label("Slaves"))
-        slave_list = QtWidgets.QListWidget(pane)
-        slave_list.setObjectName("slave_list")
-        slave_list.addItem("No slaves observed")
-        layout.addWidget(slave_list, 1)
+        self._slave_list_empty_label = QtWidgets.QLabel("No slaves observed", pane)
+        self._slave_list_empty_label.setObjectName("slave_list_empty_label")
+        layout.addWidget(self._slave_list_empty_label)
+        self._slaves_model = ObservedSlavesModel(parent=self)
+        self._slave_list = QtWidgets.QListView(pane)
+        self._slave_list.setObjectName("slave_list")
+        self._slave_list.setAccessibleName("Observed slaves")
+        self._slave_list.setModel(self._slaves_model)
+        self._slave_list.selectionModel().currentChanged.connect(self._handle_slave_selected)
+        layout.addWidget(self._slave_list, 1)
 
         layout.addWidget(_section_label("Diagnostics"))
-        diagnostics = QtWidgets.QPlainTextEdit(pane)
-        diagnostics.setObjectName("diagnostics_summary")
-        diagnostics.setReadOnly(True)
-        diagnostics.setPlainText("Frames: 0\nValid: 0\nInvalid: 0")
-        layout.addWidget(diagnostics, 1)
+        self._diagnostics_summary = QtWidgets.QPlainTextEdit(pane)
+        self._diagnostics_summary.setObjectName("diagnostics_summary")
+        self._diagnostics_summary.setReadOnly(True)
+        self._diagnostics_summary.setPlainText(_counters_text(LiveCaptureCounters()))
+        layout.addWidget(self._diagnostics_summary, 1)
         return pane
 
     def _build_center_pane(self) -> QtWidgets.QWidget:
@@ -493,13 +693,15 @@ class MainWindow(QtWidgets.QMainWindow):
         tabs = QtWidgets.QTabWidget(pane)
         tabs.setObjectName("table_type_tabs")
         tabs.setAccessibleName("Observed map table types")
-        for title in ("Coils", "Discrete Inputs", "Input Registers", "Holding Registers"):
-            table = QtWidgets.QTableWidget(0, 6, tabs)
+        self._map_table_models: list[MapTableModel] = []
+        for title, map_table in _MAP_TABLE_TABS:
+            model = MapTableModel(table=map_table, parent=self)
+            self._map_table_models.append(model)
+            table = QtWidgets.QTableView(tabs)
+            table.setModel(model)
             table.setObjectName(f"{title.lower().replace(' ', '_')}_table")
             table.setAccessibleName(f"{title.capitalize()} observed map table")
-            table.setHorizontalHeaderLabels(
-                ["Address", "Reference", "Raw", "Display", "Status", "Last Seen"]
-            )
+            table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows)
             table.horizontalHeader().setStretchLastSection(True)
             table.verticalHeader().setVisible(False)
             table.setAlternatingRowColors(True)
@@ -560,6 +762,9 @@ class MainWindow(QtWidgets.QMainWindow):
             view.setReadOnly(True)
             view.setPlainText("No events")
             tabs.addTab(view, title)
+            if object_name == "raw_event_log_view":
+                view.setMaximumBlockCount(_RAW_LOG_MAX_LINES)
+                self._raw_event_log_view = view
         dock.setWidget(tabs)
         self.addDockWidget(QtCore.Qt.DockWidgetArea.BottomDockWidgetArea, dock)
 
@@ -594,7 +799,9 @@ class MainWindow(QtWidgets.QMainWindow):
                 background: #f1f5f9;
             }
             QPlainTextEdit,
+            QTableView,
             QTableWidget,
+            QListView,
             QListWidget {
                 background: #ffffff;
                 color: #1f2933;
@@ -662,6 +869,31 @@ def _project_display_name(state: ProjectWorkspaceState) -> str:
     if state.project_path is None:
         return "No project"
     return state.project_path.name
+
+
+def _stored_slave_maps(state: ProjectWorkspaceState) -> tuple[SlaveMap, ...]:
+    if state.project_path is None or state.project_id is None:
+        return ()
+    try:
+        with closing(sqlite3.connect(state.project_path)) as conn:
+            return load_project_slave_maps(conn, project_id=state.project_id)
+    except (sqlite3.Error, ValueError):
+        return ()
+
+
+def _counters_text(counters: LiveCaptureCounters) -> str:
+    return (
+        f"Frames: {counters.raw_frames}\n"
+        f"Valid: {counters.valid_frames}\n"
+        f"Invalid: {counters.invalid_frames}\n"
+        f"Transactions: {counters.transactions}\n"
+        f"Map cells: {counters.map_cells}\n"
+        f"Bytes: {counters.bytes_read}"
+    )
+
+
+def _raw_frame_line(frame: RawFrameEventRecord) -> str:
+    return f"{frame.timestamp_start}  {frame.raw_hex}  {frame.crc_status} {frame.timing_status}"
 
 
 def _project_can_export(state: ProjectWorkspaceState) -> bool:
@@ -733,7 +965,7 @@ def _latest_session_id(conn: sqlite3.Connection, *, project_id: int) -> int | No
 
 def _write_text(path: Path, content: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(content, encoding="utf-8")
+    path.write_text(content, encoding="utf-8", newline="")
 
 
 def _selected_path(result: tuple[str, str]) -> Path | None:

@@ -305,3 +305,53 @@ def test_function_decode_module_has_no_ui_serial_or_storage_imports():
     )
 
     assert imported_roots.isdisjoint({"PySide6", "serial", "sqlite3"})
+
+
+@pytest.mark.parametrize(
+    ("payload_before_crc", "diagnostic"),
+    [
+        (bytes.fromhex("010300000000"), "quantity_out_of_range"),
+        (bytes.fromhex("01030000007E"), "quantity_out_of_range"),
+        (bytes.fromhex("0101000007D1"), "quantity_out_of_range"),
+        (bytes.fromhex("01032000FFFF"), "quantity_out_of_range"),
+        (bytes.fromhex("0103FFFF0002"), "address_range_overflow"),
+        (bytes.fromhex("0102FFF00020"), "address_range_overflow"),
+    ],
+)
+def test_read_request_outside_modbus_quantity_or_address_limits_is_malformed(
+    payload_before_crc,
+    diagnostic,
+):
+    decoded = _decode(payload_before_crc, MessageRole.REQUEST)
+
+    assert (decoded.status, diagnostic in decoded.diagnostics) == (
+        FunctionDecodeStatus.MALFORMED,
+        True,
+    )
+
+
+@pytest.mark.parametrize(
+    "payload_before_crc",
+    [
+        bytes.fromhex("0103000A007D"),
+        bytes.fromhex("0101000007D0"),
+        bytes.fromhex("0103FFFF0001"),
+    ],
+)
+def test_read_request_at_modbus_limits_stays_decoded(payload_before_crc):
+    assert _decode(payload_before_crc, MessageRole.REQUEST).status == (
+        FunctionDecodeStatus.DECODED
+    )
+
+
+@pytest.mark.parametrize(
+    ("payload_before_crc", "role"),
+    [
+        (bytes.fromhex("0110FFFF00020400010002"), MessageRole.REQUEST),
+        (bytes.fromhex("0110FFFF0002"), MessageRole.RESPONSE),
+        (bytes.fromhex("010F000000000100"), MessageRole.REQUEST),
+        (bytes.fromhex("01100000007C"), MessageRole.RESPONSE),
+    ],
+)
+def test_write_multiple_outside_modbus_limits_is_malformed(payload_before_crc, role):
+    assert _decode(payload_before_crc, role).status == FunctionDecodeStatus.MALFORMED

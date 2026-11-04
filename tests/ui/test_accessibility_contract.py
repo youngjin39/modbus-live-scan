@@ -89,10 +89,10 @@ def test_map_table_tabs_and_event_evidence_views_have_accessible_names():
 
         assert (
             table_tabs.accessibleName(),
-            _widget(window, qt_widgets.QTableWidget, "coils_table").accessibleName(),
-            _widget(window, qt_widgets.QTableWidget, "discrete_inputs_table").accessibleName(),
-            _widget(window, qt_widgets.QTableWidget, "input_registers_table").accessibleName(),
-            _widget(window, qt_widgets.QTableWidget, "holding_registers_table").accessibleName(),
+            _widget(window, qt_widgets.QTableView, "coils_table").accessibleName(),
+            _widget(window, qt_widgets.QTableView, "discrete_inputs_table").accessibleName(),
+            _widget(window, qt_widgets.QTableView, "input_registers_table").accessibleName(),
+            _widget(window, qt_widgets.QTableView, "holding_registers_table").accessibleName(),
             event_tabs.accessibleName(),
             _widget(window, qt_widgets.QPlainTextEdit, "raw_event_log_view").accessibleName(),
             _widget(window, qt_widgets.QPlainTextEdit, "decoded_event_log_view").accessibleName(),

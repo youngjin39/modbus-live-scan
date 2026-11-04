@@ -205,6 +205,76 @@
   },
   "changes": [
     {
+      "id": "r1-review-round-2026-11-04",
+      "scope": "Review round over P7.S6 and the whole program: live capture GUI wiring, project database guard, frame splitting across serial reads, Modbus limits, cross-session map persistence, export line endings, map-update logging, ISO timestamps, bounded capture memory.",
+      "targets": [
+        "src/modbus_live_scan/app/application.py",
+        "src/modbus_live_scan/capture/",
+        "src/modbus_live_scan/protocol/",
+        "src/modbus_live_scan/domain/map_update.py",
+        "src/modbus_live_scan/storage/",
+        "src/modbus_live_scan/ui/",
+        "tests/"
+      ],
+      "categories": {
+        "unit": {
+          "status": "pass",
+          "command": "python scripts/verify.py",
+          "notes": "Function-decode limits, CRC-delimited split, serial adapter RTS/DTR and inter-byte timeout, model in-place refresh."
+        },
+        "integration": {
+          "status": "pass",
+          "command": "python scripts/verify.py",
+          "notes": "Fake-serial live capture: multi-read frames, same-read frames, idle flush, cross-session persistence, map_updates rows, read failure status, bounded memory."
+        },
+        "e2e": {
+          "status": "pass",
+          "command": "python scripts/verify.py",
+          "notes": "Offscreen MainWindow Connect/Stop, port-open failure, unplug, close during capture, slow stop; native Windows render of a fake capture inspected manually."
+        },
+        "browser": {
+          "status": "not_applicable",
+          "reason": "PySide6 desktop app."
+        },
+        "edge": {
+          "status": "pass",
+          "command": "python scripts/verify.py",
+          "notes": "Quantity 0/125/126/2000/2001, address 65535 overflow, reserved addresses, foreign/empty/existing database files."
+        },
+        "architecture": {
+          "status": "pass",
+          "command": "python scripts/verify.py",
+          "notes": "SQLite connection lives on the capture thread; GUI receives Qt signals only; main window still imports no serial or protocol modules."
+        },
+        "availability": {
+          "status": "pass",
+          "command": "python scripts/verify.py",
+          "notes": "Open failure, read failure, crash-orphaned sessions, stop timeout on close."
+        },
+        "load": {
+          "status": "pass",
+          "command": "python scripts/verify.py",
+          "notes": "2000-coil read on a 2000-cell map stays well under 0.5 s."
+        },
+        "soak": {
+          "status": "unverified",
+          "reason": "Multi-hour capture on a real desktop and line was not run."
+        },
+        "security": {
+          "status": "pass",
+          "command": "python scripts/verify.py",
+          "notes": "RX-only: adapter exposes only read/close, no write calls, control lines deasserted; foreign files are not mutated."
+        }
+      },
+      "unverified": [
+        "real RS-485 hardware capture",
+        "native file dialogs and DPI",
+        "signed packaged EXE",
+        "multi-hour soak"
+      ],
+      "remaining_defects": "tasks/reports/review-2026-11-04.md#remaining-defects"
+    },
+    {
       "id": "p7-s6-menu-shortcut-action-wiring-2026-06-05",
       "status": "pass",
       "state": "complete",

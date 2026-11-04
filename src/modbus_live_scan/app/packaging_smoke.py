@@ -71,10 +71,13 @@ def run_packaging_smoke(output_dir: str | Path) -> PackagingSmokeResult:
         raise PackagingSmokeError(f"could not prepare smoke output directory: {exc}") from exc
 
     project_db_path = output_path / _PROJECT_DB
-    project_state = ProjectController(clock=_fixed_clock).create_project(
-        project_db_path,
-        project_name="Packaging Smoke",
-    )
+    if project_db_path.exists():
+        project_state = ProjectController(clock=_fixed_clock).open_project(project_db_path)
+    else:
+        project_state = ProjectController(clock=_fixed_clock).create_project(
+            project_db_path,
+            project_name="Packaging Smoke",
+        )
     reopened_state = ProjectController(clock=_fixed_clock).open_project(project_db_path)
     if not project_state.is_project_open or not reopened_state.is_project_open:
         diagnostic = project_state.diagnostic or reopened_state.diagnostic
@@ -105,6 +108,7 @@ def run_packaging_smoke(output_dir: str | Path) -> PackagingSmokeResult:
                     ),
                 ),
                 encoding="utf-8",
+                newline="",
             )
             raw_jsonl_path.write_text(
                 export_raw_frame_events_jsonl(
@@ -113,6 +117,7 @@ def run_packaging_smoke(output_dir: str | Path) -> PackagingSmokeResult:
                     session_id=session_id,
                 ),
                 encoding="utf-8",
+                newline="",
             )
             decoded_jsonl_path.write_text(
                 export_decoded_frame_events_jsonl(
@@ -121,6 +126,7 @@ def run_packaging_smoke(output_dir: str | Path) -> PackagingSmokeResult:
                     session_id=session_id,
                 ),
                 encoding="utf-8",
+                newline="",
             )
             transaction_jsonl_path.write_text(
                 export_transaction_events_jsonl(
@@ -129,6 +135,7 @@ def run_packaging_smoke(output_dir: str | Path) -> PackagingSmokeResult:
                     session_id=session_id,
                 ),
                 encoding="utf-8",
+                newline="",
             )
             map_update_jsonl_path.write_text(
                 export_map_update_events_jsonl(
@@ -137,6 +144,7 @@ def run_packaging_smoke(output_dir: str | Path) -> PackagingSmokeResult:
                     session_id=session_id,
                 ),
                 encoding="utf-8",
+                newline="",
             )
     except (OSError, sqlite3.Error, RuntimeError) as exc:
         raise PackagingSmokeError(f"packaging smoke failed: {exc}") from exc

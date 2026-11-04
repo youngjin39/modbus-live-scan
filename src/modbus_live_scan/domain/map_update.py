@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 from modbus_live_scan.domain.map import (
     DisplayMetadata,
     MapAnnotation,
@@ -146,11 +148,10 @@ def _apply_single_write_value(
     else:
         raw_value = RawValue(value=payload.value, value_width=16)
 
-    return _with_updated_cell(
-        slave_map=slave_map,
-        fact=fact,
-        address=payload.address,
-        raw_value=raw_value,
+    return _with_updated_cells(
+        slave_map,
+        fact,
+        ((payload.address, raw_value),),
         status=MapCellStatus.OBSERVED,
         confidence=MapConfidence.INFERRED,
         source_frame_id=fact.response_frame_id,
@@ -169,19 +170,18 @@ def _apply_register_values(
     if fact.quantity is None or len(registers) < fact.quantity:
         return slave_map
 
-    updated = slave_map
-    for offset, value in enumerate(registers[: fact.quantity]):
-        updated = _with_updated_cell(
-            slave_map=updated,
-            fact=fact,
-            address=fact.start_address + offset,
-            raw_value=RawValue(value=value, value_width=16),
-            status=MapCellStatus.OBSERVED,
-            confidence=confidence,
-            source_frame_id=fact.response_frame_id,
-            timestamp=timestamp,
-        )
-    return updated
+    return _with_updated_cells(
+        slave_map,
+        fact,
+        (
+            (fact.start_address + offset, RawValue(value=value, value_width=16))
+            for offset, value in enumerate(registers[: fact.quantity])
+        ),
+        status=MapCellStatus.OBSERVED,
+        confidence=confidence,
+        source_frame_id=fact.response_frame_id,
+        timestamp=timestamp,
+    )
 
 
 def _apply_bit_values(
@@ -195,19 +195,21 @@ def _apply_bit_values(
     if fact.quantity is None or len(packed_bits) * 8 < fact.quantity:
         return slave_map
 
-    updated = slave_map
-    for offset in range(fact.quantity):
-        updated = _with_updated_cell(
-            slave_map=updated,
-            fact=fact,
-            address=fact.start_address + offset,
-            raw_value=RawValue(value=_packed_bit(packed_bits, offset), value_width=1),
-            status=MapCellStatus.OBSERVED,
-            confidence=confidence,
-            source_frame_id=fact.response_frame_id,
-            timestamp=timestamp,
-        )
-    return updated
+    return _with_updated_cells(
+        slave_map,
+        fact,
+        (
+            (
+                fact.start_address + offset,
+                RawValue(value=_packed_bit(packed_bits, offset), value_width=1),
+            )
+            for offset in range(fact.quantity)
+        ),
+        status=MapCellStatus.OBSERVED,
+        confidence=confidence,
+        source_frame_id=fact.response_frame_id,
+        timestamp=timestamp,
+    )
 
 
 def _mark_range(
@@ -219,55 +221,67 @@ def _mark_range(
     source_frame_id: str | None,
     timestamp: str,
 ) -> SlaveMap:
-    updated = slave_map
-    for offset in range(fact.quantity):
-        updated = _with_updated_cell(
-            slave_map=updated,
-            fact=fact,
-            address=fact.start_address + offset,
-            raw_value=None,
-            status=status,
-            confidence=confidence,
-            source_frame_id=source_frame_id,
-            timestamp=timestamp,
-            preserve_raw_value=True,
-        )
-    return updated
+    return _with_updated_cells(
+        slave_map,
+        fact,
+        ((fact.start_address + offset, None) for offset in range(fact.quantity)),
+        status=status,
+        confidence=confidence,
+        source_frame_id=source_frame_id,
+        timestamp=timestamp,
+        preserve_raw_value=True,
+    )
 
 
-def _with_updated_cell(
-    *,
+def _with_updated_cells(
     slave_map: SlaveMap,
     fact: TransactionFact,
-    address: int,
-    raw_value: RawValue | None,
+    values: Iterable[tuple[int, RawValue | None]],
+    *,
     status: MapCellStatus,
     confidence: MapConfidence,
     source_frame_id: str | None,
     timestamp: str,
     preserve_raw_value: bool = False,
 ) -> SlaveMap:
+    """Rebuild the slave map once per transaction instead of once per cell."""
     table = _domain_table(fact.table)
-    existing = slave_map.get_cell(table, address)
-    cell = MapCell(
-        slave_address=slave_map.slave_address,
-        table=table,
-        address=address,
-        raw_value=existing.raw_value if preserve_raw_value and existing is not None else raw_value,
-        observed_range=ObservedRange(
-            start_address=fact.start_address,
-            quantity=fact.quantity,
-            source_frame_id=source_frame_id,
-        ),
-        status=status,
-        confidence=confidence,
-        first_seen_at=_first_seen(existing, timestamp),
-        last_seen_at=timestamp,
-        last_source_frame_id=source_frame_id,
-        display=existing.display if existing is not None else DisplayMetadata(),
-        annotation=existing.annotation if existing is not None else MapAnnotation(),
+    existing_by_address = {
+        cell.address: cell for cell in slave_map.cells if cell.table == table
+    }
+    updated: dict[int, MapCell] = {}
+    for address, raw_value in values:
+        existing = updated.get(address) or existing_by_address.get(address)
+        updated[address] = MapCell(
+            slave_address=slave_map.slave_address,
+            table=table,
+            address=address,
+            raw_value=(
+                existing.raw_value if preserve_raw_value and existing is not None else raw_value
+            ),
+            observed_range=ObservedRange(
+                start_address=fact.start_address,
+                quantity=fact.quantity,
+                source_frame_id=source_frame_id,
+            ),
+            status=status,
+            confidence=confidence,
+            first_seen_at=_first_seen(existing, timestamp),
+            last_seen_at=timestamp,
+            last_source_frame_id=source_frame_id,
+            display=existing.display if existing is not None else DisplayMetadata(),
+            annotation=existing.annotation if existing is not None else MapAnnotation(),
+        )
+
+    remaining = tuple(
+        cell
+        for cell in slave_map.cells
+        if cell.table != table or cell.address not in updated
     )
-    return slave_map.with_cell(cell)
+    return SlaveMap(
+        slave_address=slave_map.slave_address,
+        cells=(*remaining, *updated.values()),
+    )
 
 
 def _is_read_range_for_slave(slave_map: SlaveMap, fact: TransactionFact) -> bool:

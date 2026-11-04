@@ -21,7 +21,7 @@ from modbus_live_scan.storage.session_repository import SessionRepository
 def test_long_fake_live_capture_keeps_map_cells_bounded_and_evidence_queryable():
     conn, project_id, profile_id = _migrated_connection()
     workload = _long_capture_workload()
-    clock = StepClock(step_seconds=0.010)
+    clock = StepClock(step_seconds=0.050)
     started_at = time.perf_counter()
     try:
         service = LiveCaptureService(

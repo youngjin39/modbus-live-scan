@@ -303,3 +303,45 @@ def _sample_slave_maps() -> tuple[SlaveMap, SlaveMap]:
         SlaveMap(slave_address=2, cells=(holding_speed, coil_run, holding_mode)),
         SlaveMap(slave_address=17, cells=(exception_register, input_voltage)),
     )
+
+
+def test_live_value_refresh_keeps_view_selection_instead_of_resetting_models():
+    qt_widgets = pytest.importorskip("PySide6.QtWidgets")
+    app = qt_widgets.QApplication.instance() or qt_widgets.QApplication([])
+
+    def slave_map(address, value):
+        cells = tuple(
+            MapCell(
+                slave_address=address,
+                table=MapTable.HOLDING_REGISTERS,
+                address=register,
+                raw_value=RawValue(value=value + register, value_width=16),
+                status=MapCellStatus.OBSERVED,
+                last_seen_at=f"T{value}",
+            )
+            for register in (10, 11, 12)
+        )
+        return SlaveMap(slave_address=address, cells=cells)
+
+    table_model = MapTableModel(slave_map(17, 100), MapTable.HOLDING_REGISTERS)
+    slaves_model = ObservedSlavesModel((slave_map(3, 100), slave_map(17, 100)))
+    table_view = qt_widgets.QTableView()
+    table_view.setModel(table_model)
+    slave_view = qt_widgets.QListView()
+    slave_view.setModel(slaves_model)
+    table_view.setCurrentIndex(table_model.index(1, 0))
+    slave_view.setCurrentIndex(slaves_model.index(1, 0))
+    resets = []
+    table_model.modelReset.connect(lambda: resets.append("table"))
+    slaves_model.modelReset.connect(lambda: resets.append("slaves"))
+
+    table_model.set_slave_map(slave_map(17, 200))
+    slaves_model.set_slave_maps((slave_map(3, 200), slave_map(17, 200)))
+    app.processEvents()
+
+    assert (
+        resets,
+        table_view.currentIndex().row(),
+        slave_view.currentIndex().row(),
+        table_model.index(1, MapTableColumn.RAW_VALUE).data(),
+    ) == ([], 1, 1, "211")

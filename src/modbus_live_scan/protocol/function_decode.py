@@ -135,6 +135,11 @@ _READ_REGISTER_FUNCTIONS = frozenset({0x03, 0x04})
 _SUPPORTED_FUNCTIONS = frozenset({0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x0F, 0x10})
 _COIL_ON_VALUE = 0xFF00
 _COIL_OFF_VALUE = 0x0000
+_ADDRESS_SPACE = 0x10000
+_MAX_READ_BITS = 2000
+_MAX_READ_REGISTERS = 125
+_MAX_WRITE_COILS = 1968
+_MAX_WRITE_REGISTERS = 123
 
 
 def decode_function(adu: AduShape, role: MessageRole) -> FunctionDecode:
@@ -208,6 +213,21 @@ def _decode_read_request(
         start_address=_uint16(adu.data, 0),
         quantity=_uint16(adu.data, 2),
     )
+    max_quantity = (
+        _MAX_READ_BITS
+        if table in {ModbusTable.COILS, ModbusTable.DISCRETE_INPUTS}
+        else _MAX_READ_REGISTERS
+    )
+    diagnostics = _range_diagnostics(payload.start_address, payload.quantity, max_quantity)
+    if diagnostics:
+        return _decode(
+            adu=adu,
+            role=role,
+            status=FunctionDecodeStatus.MALFORMED,
+            shape=FunctionShape.READ_REQUEST,
+            diagnostics=diagnostics,
+            payload=payload,
+        )
     return _decode(
         adu=adu,
         role=role,
@@ -296,6 +316,14 @@ def _decode_read_registers_response(
     )
 
 
+def _range_diagnostics(start_address: int, quantity: int, max_quantity: int) -> tuple[str, ...]:
+    if not 1 <= quantity <= max_quantity:
+        return ("quantity_out_of_range",)
+    if start_address + quantity > _ADDRESS_SPACE:
+        return ("address_range_overflow",)
+    return ()
+
+
 def _decode_write_single(
     adu: AduShape,
     role: MessageRole,
@@ -368,7 +396,7 @@ def _decode_write_multiple_coils_request(
         declared_byte_count=byte_count,
         actual_byte_count=len(raw_values),
         expected_byte_count=(quantity + 7) // 8,
-    )
+    ) + _range_diagnostics(start_address, quantity, _MAX_WRITE_COILS)
     payload = WriteMultipleRequestPayload(
         table=ModbusTable.COILS,
         start_address=start_address,
@@ -396,7 +424,7 @@ def _decode_write_multiple_registers_request(
         declared_byte_count=byte_count,
         actual_byte_count=len(raw_values),
         expected_byte_count=quantity * 2,
-    )
+    ) + _range_diagnostics(start_address, quantity, _MAX_WRITE_REGISTERS)
     if byte_count % 2:
         diagnostics = _append_diagnostic(diagnostics, "odd_register_byte_count")
 
@@ -437,6 +465,17 @@ def _decode_write_multiple_response(adu: AduShape, role: MessageRole) -> Functio
         start_address=_uint16(adu.data, 0),
         quantity=_uint16(adu.data, 2),
     )
+    max_quantity = _MAX_WRITE_COILS if adu.function_code == 0x0F else _MAX_WRITE_REGISTERS
+    diagnostics = _range_diagnostics(payload.start_address, payload.quantity, max_quantity)
+    if diagnostics:
+        return _decode(
+            adu=adu,
+            role=role,
+            status=FunctionDecodeStatus.MALFORMED,
+            shape=shape,
+            diagnostics=diagnostics,
+            payload=payload,
+        )
     return _decode(
         adu=adu,
         role=role,

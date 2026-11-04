@@ -8,6 +8,7 @@ from modbus_live_scan.capture.replay_source import replay_to_slave_map
 from modbus_live_scan.domain.map import MapConfidence, MapTable
 from modbus_live_scan.protocol.crc import crc_bytes
 from modbus_live_scan.protocol.rtu_frame import (
+    character_time_seconds,
     inter_character_timeout_seconds,
     inter_frame_timeout_seconds,
 )
@@ -101,6 +102,7 @@ def test_invalid_crc_and_timing_incomplete_frames_are_raw_only_without_map_mutat
     invalid_crc[-1] ^= 0x01
     t1_5 = inter_character_timeout_seconds(_protocol_profile())
     t3_5 = inter_frame_timeout_seconds(_protocol_profile())
+    char = character_time_seconds(_protocol_profile())
     try:
         service = LiveCaptureService(
             database=conn,
@@ -114,7 +116,15 @@ def test_invalid_crc_and_timing_incomplete_frames_are_raw_only_without_map_mutat
                     b"",
                 ]
             ),
-            clock=ManualClock([0.0, 0.0, t1_5 * 2.0, t3_5 * 2.0, 0.050]),
+            clock=ManualClock(
+                [
+                    0.0,
+                    char,
+                    char + t1_5 * 2.0 + 6 * char,
+                    char + t1_5 * 2.0 + 6 * char + t3_5 * 2.0 + (len(invalid_crc) - 1) * char,
+                    0.100,
+                ]
+            ),
             timestamp_formatter=_timestamp,
         )
 

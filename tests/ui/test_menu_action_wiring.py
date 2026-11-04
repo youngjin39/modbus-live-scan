@@ -334,3 +334,23 @@ def _seed_single_map_cell(database_path: Path) -> None:
             )
         )
         conn.commit()
+
+
+def test_map_csv_export_keeps_crlf_rows_without_blank_lines_on_windows(tmp_path):
+    qt_widgets.QApplication.instance() or qt_widgets.QApplication([])
+    project_path = tmp_path / "newline.sqlite"
+    csv_path = tmp_path / "map.csv"
+    dialogs = _FakeDialogs(map_csv_export_paths=[csv_path])
+    window = MainWindow(ProjectController(), file_dialogs=dialogs)
+    try:
+        window.create_project(project_path)
+        _seed_single_map_cell(project_path)
+
+        _action(window, "map_csv_export_action").trigger()
+
+        data = csv_path.read_bytes()
+        with csv_path.open(encoding="utf-8", newline="") as handle:
+            rows = list(csv.reader(handle))
+        assert (b"\r\r\n" in data, data.count(b"\r\n"), len(rows)) == (False, 2, 2)
+    finally:
+        window.close()

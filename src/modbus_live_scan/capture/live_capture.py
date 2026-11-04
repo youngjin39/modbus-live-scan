@@ -9,6 +9,8 @@ import time as _time
 from collections.abc import Callable as _Callable
 from collections.abc import Mapping as _Mapping
 from dataclasses import dataclass
+from datetime import UTC as _UTC
+from datetime import datetime as _datetime
 from pathlib import Path as _Path
 
 from modbus_live_scan.capture import serial_profiles as _serial_profiles
@@ -86,7 +88,11 @@ class LiveCaptureService:
         timestamp_formatter: TimestampFormatter | None = None,
         transaction_timeout_seconds: float = 1.0,
         read_size: int = _serial_worker.DEFAULT_READ_SIZE,
+        retain_events: bool = True,
+        timing_tolerance_seconds: float = 0.0,
     ) -> None:
+        self._retain_events = retain_events
+        self._timing_tolerance_seconds = timing_tolerance_seconds
         self._owns_connection = not isinstance(database, _sqlite3.Connection)
         if self._owns_connection:
             self._conn = _sqlite3.connect(_Path(database))
@@ -96,7 +102,7 @@ class LiveCaptureService:
 
         self._project_id = project_id
         self._clock = clock
-        self._timestamp_formatter = timestamp_formatter or _default_timestamp
+        self._timestamp_formatter = timestamp_formatter or _monotonic_utc_formatter()
         self._transaction_timeout_seconds = transaction_timeout_seconds
         self._profile = profile
         self._session_repo = _session_repository.SessionRepository(self._conn)
@@ -114,6 +120,7 @@ class LiveCaptureService:
             read_size=read_size,
         )
         self._session: _session_repository.CaptureSessionRecord | None = None
+        self._failure: str | None = None
         self._last_result: LiveCaptureResult | None = None
         self._reset_capture_state()
 
@@ -128,6 +135,7 @@ class LiveCaptureService:
             return True
 
         self._reset_capture_state()
+        self._failure = None
         started_at = self._format_timestamp(float(self._clock()))
         session = self._session_repo.create_capture_session(
             project_id=self._project_id,
@@ -147,20 +155,42 @@ class LiveCaptureService:
         self._session = session
         return True
 
-    def process_available(self, *, max_reads: int | None = None) -> LiveCaptureResult:
+    def process_available(
+        self,
+        *,
+        max_reads: int | None = None,
+        include_events: bool = True,
+    ) -> LiveCaptureResult:
         if not self.start():
             msg = "serial worker could not be started"
             raise LiveCaptureError(msg)
 
         reads = 0
         while max_reads is None or reads < max_reads:
+            diagnostic_count = len(self._worker.diagnostics)
             chunk = self._worker.read_once()
             if chunk is None:
+                self._record_read_failure(diagnostic_count)
+                self._complete_idle_line()
                 break
             reads += 1
             self._process_chunk(chunk)
 
-        return self.result()
+        return self.result(include_events=include_events)
+
+    @property
+    def failure(self) -> str | None:
+        return self._failure
+
+    @property
+    def serial_diagnostics(self) -> tuple[_serial_worker.SerialWorkerDiagnostic, ...]:
+        return self._worker.diagnostics
+
+    def drain_raw_frames(self) -> tuple[_session_repository.RawFrameEventRecord, ...]:
+        """Return raw frames stored since the previous drain."""
+        frames = tuple(self._undrained_raw_frames)
+        self._undrained_raw_frames.clear()
+        return frames
 
     def stop(self) -> LiveCaptureResult:
         if self._session is None:
@@ -169,12 +199,12 @@ class LiveCaptureService:
 
         stopped_at = float(self._clock())
         self._flush_pending_frame()
-        self._handle_facts(self._matcher.expire(stopped_at))
+        self._handle_facts(self._matcher.expire(stopped_at, all_pending=True))
         self._worker.stop()
         self._session = self._session_repo.close_capture_session(
             self._session.id,
             ended_at=self._format_timestamp(stopped_at),
-            status="stopped",
+            status="error" if self._failure is not None else "stopped",
         )
         result = self.result()
         self._session = None
@@ -188,7 +218,12 @@ class LiveCaptureService:
         if self._owns_connection:
             self._conn.close()
 
-    def result(self, *, status: str | None = None) -> LiveCaptureResult:
+    def result(
+        self,
+        *,
+        status: str | None = None,
+        include_events: bool = True,
+    ) -> LiveCaptureResult:
         session_id = self._session.id if self._session is not None else None
         result_status = status or (self._session.status if self._session is not None else "idle")
         return LiveCaptureResult(
@@ -196,22 +231,32 @@ class LiveCaptureService:
             status=result_status,
             counters=LiveCaptureCounters(
                 bytes_read=self._bytes_read,
-                raw_frames=len(self._raw_frames),
+                raw_frames=self._raw_frame_count,
                 valid_frames=self._valid_frames,
                 invalid_frames=self._invalid_frames,
-                decoded_frames=len(self._decoded_frames),
-                transactions=len(self._transactions),
+                decoded_frames=self._decoded_frame_count,
+                transactions=self._transaction_count,
                 map_updates=self._map_cell_upserts,
                 map_cells=sum(len(slave_map.cells) for slave_map in self._slave_maps.values()),
             ),
             slave_maps=dict(self._slave_maps),
-            raw_frames=tuple(self._raw_frames),
-            decoded_frames=tuple(self._decoded_frames),
-            transactions=tuple(self._transactions),
+            raw_frames=tuple(self._raw_frames) if include_events else (),
+            decoded_frames=tuple(self._decoded_frames) if include_events else (),
+            transactions=tuple(self._transactions) if include_events else (),
         )
 
     def _reset_capture_state(self) -> None:
-        self._assembler = _rtu_frame.RtuFrameAssembler(_protocol_profile(self._profile))
+        # Two maximum frames fit, so a request merged with a 256-byte response can still
+        # be separated by CRC instead of being cut at 256 bytes.
+        self._assembler = _rtu_frame.RtuFrameAssembler(
+            _protocol_profile(self._profile),
+            timing_tolerance_seconds=self._timing_tolerance_seconds,
+            max_candidate_length=2 * _protocol_constants.MODBUS_RTU_MAX_ADU_LENGTH,
+        )
+        self._character_seconds = _rtu_frame.character_time_seconds(
+            _protocol_profile(self._profile)
+        )
+        self._last_byte_at: float | None = None
         self._matcher = _transaction_matcher.TransactionMatcher(
             timeout_seconds=self._transaction_timeout_seconds
         )
@@ -220,22 +265,53 @@ class LiveCaptureService:
         self._raw_frames: list[_session_repository.RawFrameEventRecord] = []
         self._decoded_frames: list[_session_repository.DecodedFrameRecord] = []
         self._transactions: list[_session_repository.TransactionRecord] = []
+        self._undrained_raw_frames: list[_session_repository.RawFrameEventRecord] = []
+        self._raw_frame_count = 0
+        self._decoded_frame_count = 0
+        self._transaction_count = 0
         self._bytes_read = 0
         self._valid_frames = 0
         self._invalid_frames = 0
         self._map_cell_upserts = 0
 
+    def _record_read_failure(self, diagnostic_count: int) -> None:
+        for diagnostic in self._worker.diagnostics[diagnostic_count:]:
+            if diagnostic.phase == "read":
+                self._failure = f"serial read failed: {diagnostic.message}"
+                return
+
+    def _complete_idle_line(self) -> None:
+        now = float(self._clock())
+        frame = self._assembler.flush_if_idle(now)
+        if frame is not None:
+            self._process_candidate(frame)
+        self._handle_facts(self._matcher.expire(now))
+
     def _process_chunk(self, chunk: _serial_worker.TimestampedByteChunk) -> None:
+        # A read returns just after its last byte arrived, and earlier bytes came in at
+        # the line rate, so place each byte back in time before measuring t1.5/t3.5 gaps.
         self._bytes_read += len(chunk.payload)
+        last_byte_at = chunk.timestamp_monotonic_seconds
+        first_byte_at = last_byte_at - (len(chunk.payload) - 1) * self._character_seconds
+        if self._last_byte_at is not None:
+            first_byte_at = max(first_byte_at, self._last_byte_at)
+        self._last_byte_at = max(last_byte_at, first_byte_at)
         for frame in self._assembler.push(
-            chunk.timestamp_monotonic_seconds,
+            first_byte_at,
             chunk.payload,
+            byte_interval_seconds=(last_byte_at - first_byte_at) / (len(chunk.payload) - 1)
+            if len(chunk.payload) > 1
+            else 0.0,
         ):
-            self._process_frame(frame)
+            self._process_candidate(frame)
 
     def _flush_pending_frame(self) -> None:
         frame = self._assembler.flush()
         if frame is not None:
+            self._process_candidate(frame)
+
+    def _process_candidate(self, candidate: _rtu_frame.RtuFrameCandidate) -> None:
+        for frame in _rtu_frame.split_crc_delimited_frames(candidate):
             self._process_frame(frame)
 
     def _process_frame(self, frame: _rtu_frame.RtuFrameCandidate) -> None:
@@ -253,7 +329,10 @@ class LiveCaptureService:
                 crc_status=shape.status.value,
             )
         )
-        self._raw_frames.append(raw_frame)
+        self._raw_frame_count += 1
+        self._undrained_raw_frames.append(raw_frame)
+        if self._retain_events:
+            self._raw_frames.append(raw_frame)
 
         if frame.incomplete or shape.status != _adu.AduStatus.VALID:
             self._invalid_frames += 1
@@ -275,7 +354,9 @@ class LiveCaptureService:
                 diagnostics_json=_diagnostics_json(decoded),
             )
         )
-        self._decoded_frames.append(decoded_frame)
+        self._decoded_frame_count += 1
+        if self._retain_events:
+            self._decoded_frames.append(decoded_frame)
         self._decodes_by_frame_id[str(raw_frame.id)] = decoded
 
         observed = _transaction_matcher.ObservedFrame(
@@ -344,8 +425,17 @@ class LiveCaptureService:
                 continue
             transaction = self._insert_transaction(fact)
             if transaction is not None:
-                self._transactions.append(transaction)
-            self._apply_fact_to_map(fact)
+                self._transaction_count += 1
+                if self._retain_events:
+                    self._transactions.append(transaction)
+            self._apply_fact_to_map(
+                fact,
+                transaction_id=transaction.id if transaction is not None else None,
+            )
+            # A resolved fact no longer needs the decodes of its frames.
+            for frame_id in (fact.request_frame_id, fact.response_frame_id):
+                if frame_id is not None:
+                    self._decodes_by_frame_id.pop(frame_id, None)
 
     def _insert_transaction(
         self,
@@ -371,8 +461,17 @@ class LiveCaptureService:
             )
         )
 
-    def _apply_fact_to_map(self, fact: _transaction_matcher.TransactionFact) -> None:
-        if fact.slave_address is None or fact.slave_address == 0:
+    def _apply_fact_to_map(
+        self,
+        fact: _transaction_matcher.TransactionFact,
+        *,
+        transaction_id: int | None,
+    ) -> None:
+        if fact.slave_address is None or not (
+            _protocol_constants.MODBUS_SLAVE_ADDRESS_MIN
+            <= fact.slave_address
+            <= _protocol_constants.MODBUS_SLAVE_ADDRESS_MAX
+        ):
             return
 
         previous = self._slave_maps.get(fact.slave_address) or _SlaveMap(
@@ -392,21 +491,52 @@ class LiveCaptureService:
             return
 
         self._slave_maps[fact.slave_address] = updated
-        self._persist_changed_map_cells(previous, updated, self._format_timestamp(fact.timestamp))
+        self._persist_changed_map_cells(
+            previous,
+            updated,
+            self._format_timestamp(fact.timestamp),
+            log_transaction_id=(
+                transaction_id
+                if fact.state == _transaction_matcher.TransactionState.CONFIRMED
+                else None
+            ),
+            log_update=fact.state == _transaction_matcher.TransactionState.CONFIRMED,
+        )
 
     def _persist_changed_map_cells(
         self,
         previous: _SlaveMap,
         updated: _SlaveMap,
         observed_at: str,
+        *,
+        log_transaction_id: int | None,
+        log_update: bool,
     ) -> None:
+        session = self._require_session()
+        previous_cells = {cell.identity: cell for cell in previous.cells}
         for cell in updated.cells:
-            existing = previous.get_cell(cell.table, cell.address)
-            if existing == cell:
+            if previous_cells.get(cell.identity) == cell:
                 continue
             slave_map = self._ensure_slave_map(cell, observed_at)
-            self._map_repo.upsert_map_cell(_map_cell_record(slave_map.id, cell, observed_at))
+            record = _map_cell_record(slave_map.id, cell, observed_at)
+            self._map_repo.upsert_map_cell(record)
             self._map_cell_upserts += 1
+            if log_update:
+                self._session_repo.insert_map_update(
+                    _session_repository.MapUpdateRecord(
+                        id=0,
+                        session_id=session.id,
+                        transaction_id=log_transaction_id,
+                        slave_address=cell.slave_address,
+                        table_name=record.table_name,
+                        address=record.address,
+                        raw_value=record.raw_value,
+                        value_width_bits=record.value_width_bits,
+                        confidence=record.confidence,
+                        source_frame_id=record.source_frame_id,
+                        created_at=observed_at,
+                    )
+                )
 
     def _ensure_slave_map(
         self,
@@ -597,8 +727,15 @@ def _frame_pk(frame_id: str | None) -> int | None:
         return None
 
 
-def _default_timestamp(value: float) -> str:
-    return f"{value:.6f}"
+def _monotonic_utc_formatter() -> TimestampFormatter:
+    """Format monotonic clock readings as ISO-8601 UTC wall-clock timestamps."""
+    wall_offset = _time.time() - _time.monotonic()
+
+    def format_timestamp(value: float) -> str:
+        moment = _datetime.fromtimestamp(wall_offset + value, tz=_UTC)
+        return moment.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+    return format_timestamp
 
 
 __all__ = [

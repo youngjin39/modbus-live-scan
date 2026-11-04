@@ -324,3 +324,30 @@ def _bits_response(
         ),
         raw_data=b"",
     )
+
+
+def test_full_2000_coil_read_on_large_map_updates_in_bounded_time():
+    import time
+
+    slave_map = SlaveMap(slave_address=0x11)
+    response = _bits_response(
+        table=ModbusTable.COILS,
+        function_code=0x01,
+        packed_bits=bytes([0xA5] * 250),
+    )
+    started = time.perf_counter()
+    for start_address in (0, 2000, 0):
+        slave_map = apply_transaction_fact(
+            slave_map,
+            _read_fact(
+                table=ModbusTable.COILS,
+                function_code=0x01,
+                start_address=start_address,
+                quantity=2000,
+                response_frame_id="rsp-read",
+            ),
+            response_decode=response,
+        )
+    elapsed = time.perf_counter() - started
+
+    assert (len(slave_map.cells), elapsed < 0.5) == (4000, True)

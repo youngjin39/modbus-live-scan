@@ -163,12 +163,33 @@ class MapRepository:
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(slave_map_id, table_name, address)
                 DO UPDATE SET
-                    raw_value = excluded.raw_value,
-                    value_width_bits = excluded.value_width_bits,
-                    last_seen = excluded.last_seen,
-                    source_frame_id = excluded.source_frame_id,
-                    confidence = excluded.confidence,
-                    format_rule_id = excluded.format_rule_id
+                    raw_value = COALESCE(excluded.raw_value, map_cells.raw_value),
+                    value_width_bits = CASE
+                        WHEN excluded.raw_value IS NULL THEN map_cells.value_width_bits
+                        ELSE excluded.value_width_bits
+                    END,
+                    last_seen = CASE
+                        WHEN excluded.raw_value IS NULL
+                         AND map_cells.raw_value IS NOT NULL
+                         AND excluded.confidence != 'invalid'
+                        THEN map_cells.last_seen
+                        ELSE excluded.last_seen
+                    END,
+                    source_frame_id = CASE
+                        WHEN excluded.raw_value IS NULL
+                         AND map_cells.raw_value IS NOT NULL
+                         AND excluded.confidence != 'invalid'
+                        THEN map_cells.source_frame_id
+                        ELSE excluded.source_frame_id
+                    END,
+                    confidence = CASE
+                        WHEN excluded.raw_value IS NULL
+                         AND map_cells.raw_value IS NOT NULL
+                         AND excluded.confidence != 'invalid'
+                        THEN map_cells.confidence
+                        ELSE excluded.confidence
+                    END,
+                    format_rule_id = COALESCE(excluded.format_rule_id, map_cells.format_rule_id)
                 """,
                 (
                     record.slave_map_id,
@@ -482,6 +503,48 @@ class MapRepository:
                 VALUES (?, 9600, 8, 'E', 1, 1)
                 """,
                 (DEFAULT_SERIAL_PROFILE_NAME,),
+            )
+            return self._serial_profile_by_id(cursor.lastrowid)
+
+        return self._run_write(write)
+
+    def ensure_serial_profile(
+        self,
+        *,
+        name: str,
+        baud_rate: int,
+        data_bits: int,
+        parity: str,
+        stop_bits: float,
+    ) -> SerialProfileRecord:
+        """Return the stored profile with these settings, adding one if needed."""
+        row = self._conn.execute(
+            """
+            SELECT id, name, baud_rate, data_bits, parity, stop_bits, is_default
+            FROM serial_profiles
+            WHERE baud_rate = ? AND data_bits = ? AND parity = ? AND stop_bits = ?
+            ORDER BY is_default DESC, id
+            LIMIT 1
+            """,
+            (baud_rate, data_bits, parity.upper(), float(stop_bits)),
+        ).fetchone()
+        if row is not None:
+            return _serial_profile(row)
+
+        def write() -> SerialProfileRecord:
+            cursor = self._conn.execute(
+                """
+                INSERT INTO serial_profiles(
+                    name,
+                    baud_rate,
+                    data_bits,
+                    parity,
+                    stop_bits,
+                    is_default
+                )
+                VALUES (?, ?, ?, ?, ?, 0)
+                """,
+                (name, baud_rate, data_bits, parity.upper(), float(stop_bits)),
             )
             return self._serial_profile_by_id(cursor.lastrowid)
 

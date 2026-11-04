@@ -12,6 +12,7 @@ from modbus_live_scan.storage import migration
 
 RX_ONLY_TEXT = "RX-only"
 DEFAULT_SERIAL_PROFILE_NAME = "Default 9600 8E1"
+_PROJECT_TABLES = frozenset({"schema_version", "projects", "capture_sessions", "map_cells"})
 
 
 class ProjectDatabaseError(RuntimeError):
@@ -67,6 +68,7 @@ class ProjectController:
         try:
             if not create and not database_path.exists():
                 raise ProjectDatabaseError(f"database path does not exist: {database_path}")
+            _require_project_database_target(database_path, create=create)
 
             schema_version = migration.migrate_database(database_path)
             project_id, resolved_project_name = self._ensure_project_workspace(
@@ -102,6 +104,7 @@ class ProjectController:
                 project_name,
             )
             _ensure_default_serial_profile(conn)
+            _close_interrupted_sessions(conn)
             conn.commit()
             return project_id, resolved_project_name
 
@@ -137,6 +140,56 @@ def closed_project_state(diagnostic: str = "") -> ProjectWorkspaceState:
         schema_version=None,
         diagnostic=diagnostic,
         capture_controls_available=False,
+    )
+
+
+def _require_project_database_target(database_path: Path, *, create: bool) -> None:
+    """Refuse paths whose existing contents are not ours to migrate."""
+    if create and (not database_path.exists() or database_path.stat().st_size == 0):
+        return
+    if _is_project_database(database_path):
+        if create:
+            raise ProjectDatabaseError(
+                f"project database already exists: {database_path}; use Open Project"
+            )
+        return
+    raise ProjectDatabaseError(f"not a Modbus Live Scan project database: {database_path}")
+
+
+def _is_project_database(database_path: Path) -> bool:
+    if database_path.stat().st_size == 0:
+        return False
+    conn = sqlite3.connect(f"{database_path.resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        tables = {
+            str(row[0])
+            for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+        }
+        if not _PROJECT_TABLES <= tables:
+            return False
+        return migration.schema_version(conn) >= 1
+    except sqlite3.DatabaseError:
+        return False
+    finally:
+        conn.close()
+
+
+def _close_interrupted_sessions(conn: sqlite3.Connection) -> None:
+    """Close sessions a crash left open so their evidence can be inspected."""
+    conn.execute(
+        """
+        UPDATE capture_sessions
+        SET status = 'interrupted',
+            ended_at = COALESCE(
+                (
+                    SELECT MAX(frame_events.timestamp_end)
+                    FROM frame_events
+                    WHERE frame_events.session_id = capture_sessions.id
+                ),
+                started_at
+            )
+        WHERE ended_at IS NULL
+        """
     )
 
 

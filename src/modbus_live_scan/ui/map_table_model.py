@@ -195,8 +195,14 @@ class ObservedSlavesModel(QAbstractListModel):
         return dict(_ROLE_NAMES)
 
     def set_slave_maps(self, slave_maps: Sequence[SlaveMap]) -> None:
+        rows = _slave_summary_rows(slave_maps)
+        if _row_keys(rows, _summary_key) == _row_keys(self._rows, _summary_key):
+            # Same slaves: refresh values in place so views keep selection and scroll.
+            self._rows = rows
+            _emit_rows_changed(self, len(rows), 1)
+            return
         self.beginResetModel()
-        self._rows = _slave_summary_rows(slave_maps)
+        self._rows = rows
         self.endResetModel()
 
 
@@ -302,9 +308,19 @@ class MapTableModel(QAbstractTableModel):
         return dict(_ROLE_NAMES)
 
     def set_slave_map(self, slave_map: SlaveMap | None) -> None:
+        rows = _table_rows(slave_map, self._table)
+        same_slave = (slave_map is None) == (self._slave_map is None) and (
+            slave_map is None or slave_map.slave_address == self._slave_map.slave_address
+        )
+        if same_slave and _row_keys(rows, _cell_key) == _row_keys(self._rows, _cell_key):
+            # Same cells: refresh values in place so views keep selection and scroll.
+            self._slave_map = slave_map
+            self._rows = rows
+            _emit_rows_changed(self, len(rows), len(MapTableColumn))
+            return
         self.beginResetModel()
         self._slave_map = slave_map
-        self._rows = _table_rows(slave_map, self._table)
+        self._rows = rows
         self.endResetModel()
 
     def set_table(self, table: MapTable | str) -> None:
@@ -312,6 +328,26 @@ class MapTableModel(QAbstractTableModel):
         self._table = MapTable(table)
         self._rows = _table_rows(self._slave_map, self._table)
         self.endResetModel()
+
+
+def _row_keys(rows, key) -> tuple[object, ...]:
+    return tuple(key(row) for row in rows)
+
+
+def _summary_key(row: _SlaveSummary) -> int:
+    return row.slave_address
+
+
+def _cell_key(cell: MapCell) -> tuple[MapTable, int]:
+    return (cell.table, cell.address)
+
+
+def _emit_rows_changed(model, row_count: int, column_count: int) -> None:
+    if row_count:
+        model.dataChanged.emit(
+            model.index(0, 0),
+            model.index(row_count - 1, column_count - 1),
+        )
 
 
 def _slave_summary_rows(slave_maps: Sequence[SlaveMap]) -> tuple[_SlaveSummary, ...]:

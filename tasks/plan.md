@@ -39,3 +39,8 @@ Step P7.S6: DONE | started=2026-06-05 | finished=2026-06-05 | scope=Menu and sho
 ## H1 - harness modernization
 
 Step H1: DONE | started=2026-11-04 | finished=2026-11-04 | scope=Replace the 2026-06 claude-codex-harness template with a Mir Yoke v0.13.64-referenced harness (ADR-54). `HARNESS.md` contract, thin `CLAUDE.md`, generated `AGENTS.md` and Codex surfaces, project-unique skills and read-only reviewer, pinned SQLite+FTS5 memory index, template residue and vendored `src/mir` removed.
+
+## R1 - review rounds
+
+Step R1: DONE | started=2026-11-04 | finished=2026-11-04 | scope=Review round over P7.S6 and the whole program (`tasks/reports/review-2026-11-04.md`). Wired live capture into the main window (worker thread, RX-only pyserial adapter, slave list and map tables), guarded project open against foreign SQLite files, fixed frame splitting across serial reads, Modbus limits, cross-session map value loss, CSV line endings, map-update logging, ISO timestamps, and bounded capture memory. Seven Medium/Low defects remain recorded in the report for the next feature work.
+

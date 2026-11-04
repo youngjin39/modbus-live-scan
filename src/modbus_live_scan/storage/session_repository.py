@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from modbus_live_scan.storage import migration
@@ -62,6 +62,21 @@ class TransactionRecord:
     start_address: int | None
     quantity: int | None
     exception_code: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class MapUpdateRecord:
+    id: int
+    session_id: int
+    transaction_id: int | None
+    slave_address: int
+    table_name: str
+    address: int
+    raw_value: int | None
+    value_width_bits: int
+    confidence: str
+    source_frame_id: int | None
+    created_at: str
 
 
 class SessionRepository:
@@ -313,6 +328,41 @@ class SessionRepository:
 
         return self._run_write(write)
 
+    def insert_map_update(self, record: MapUpdateRecord) -> MapUpdateRecord:
+        def write() -> MapUpdateRecord:
+            cursor = self._conn.execute(
+                """
+                INSERT INTO map_updates(
+                    session_id,
+                    transaction_id,
+                    slave_address,
+                    table_name,
+                    address,
+                    raw_value,
+                    value_width_bits,
+                    confidence,
+                    source_frame_id,
+                    created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    record.session_id,
+                    record.transaction_id,
+                    record.slave_address,
+                    record.table_name,
+                    record.address,
+                    record.raw_value,
+                    record.value_width_bits,
+                    record.confidence,
+                    record.source_frame_id,
+                    record.created_at,
+                ),
+            )
+            return replace(record, id=int(cursor.lastrowid))
+
+        return self._run_write(write)
+
     def list_transactions(self, session_id: int) -> tuple[TransactionRecord, ...]:
         rows = self._conn.execute(
             """
@@ -532,6 +582,7 @@ def _decoded_payload_parts(payload_json: str) -> tuple[str, str]:
 __all__ = [
     "CaptureSessionRecord",
     "DecodedFrameRecord",
+    "MapUpdateRecord",
     "RawFrameEventRecord",
     "SessionRepository",
     "SessionRepositoryError",
