@@ -177,6 +177,38 @@ def test_read_request_facts_mark_requested_only_cells(
     )
 
 
+@pytest.mark.parametrize("state", [TransactionState.PENDING_REQUEST, TransactionState.TIMEOUT])
+def test_unanswered_read_preserves_existing_value_provenance(state):
+    existing = MapCell(
+        slave_address=0x11,
+        table=MapTable.HOLDING_REGISTERS,
+        address=0x006B,
+        raw_value=RawValue(value=258, value_width=16),
+        observed_range=ObservedRange(start_address=0x006B, quantity=1, source_frame_id="rsp"),
+        status=MapCellStatus.OBSERVED,
+        confidence=MapConfidence.CONFIRMED,
+        first_seen_at="first",
+        last_seen_at="response-time",
+        last_source_frame_id="rsp",
+    )
+    updated = apply_transaction_fact(
+        SlaveMap(slave_address=0x11).with_cell(existing),
+        _read_fact(
+            state=state,
+            table=ModbusTable.HOLDING_REGISTERS,
+            function_code=0x03,
+            start_address=0x006B,
+            quantity=2,
+            request_frame_id="unanswered",
+        ),
+        observed_at="stop-time",
+    )
+
+    assert updated.get_cell(MapTable.HOLDING_REGISTERS, 0x006B) == existing
+    assert updated.get_cell(MapTable.HOLDING_REGISTERS, 0x006C).raw_value is None
+    assert updated.get_cell(MapTable.HOLDING_REGISTERS, 0x006C).status == MapCellStatus.REQUESTED
+
+
 def test_exception_fact_marks_explicit_range_error_without_confirmed_values():
     updated = apply_transaction_fact(
         SlaveMap(slave_address=0x11),

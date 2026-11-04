@@ -120,8 +120,21 @@ class _SmokeDialogs:
     def map_csv_export_path(self, _parent) -> Path:
         return self._map_csv_path
 
-    def raw_jsonl_export_path(self, _parent) -> Path:
+    def raw_jsonl_export_path(self, _parent, _default_name: str = "") -> Path:
         return self._raw_jsonl_path
+
+    def jsonl_export_path(self, _parent, _title: str, _default_name: str) -> Path:
+        return self._raw_jsonl_path
+
+    def choose_item(
+        self,
+        _parent,
+        _title: str,
+        _label: str,
+        _items: list[str],
+        default_index: int,
+    ) -> int:
+        return default_index
 
 
 class _SmokeHelpOpener:

@@ -252,6 +252,14 @@ def _with_updated_cells(
     updated: dict[int, MapCell] = {}
     for address, raw_value in values:
         existing = updated.get(address) or existing_by_address.get(address)
+        if (
+            preserve_raw_value
+            and status == MapCellStatus.REQUESTED
+            and existing is not None
+            and existing.raw_value is not None
+        ):
+            updated[address] = existing
+            continue
         updated[address] = MapCell(
             slave_address=slave_map.slave_address,
             table=table,

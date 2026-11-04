@@ -182,6 +182,11 @@ class LiveCaptureService:
     def failure(self) -> str | None:
         return self._failure
 
+    def fail(self, message: str) -> None:
+        """Record a capture failure before closing the session."""
+        if self._failure is None:
+            self._failure = message
+
     @property
     def serial_diagnostics(self) -> tuple[_serial_worker.SerialWorkerDiagnostic, ...]:
         return self._worker.diagnostics
@@ -198,9 +203,14 @@ class LiveCaptureService:
             return self._last_result or self.result(status="stopped")
 
         stopped_at = float(self._clock())
-        self._flush_pending_frame()
-        self._handle_facts(self._matcher.expire(stopped_at, all_pending=True))
-        self._worker.stop()
+        try:
+            self._flush_pending_frame()
+            self._handle_facts(self._matcher.expire(stopped_at, all_pending=True))
+        except _sqlite3.Error as exc:
+            # Pending evidence could not be saved; still release the port and close the session.
+            self.fail(f"could not save pending evidence: {exc}")
+        finally:
+            self._worker.stop()
         self._session = self._session_repo.close_capture_session(
             self._session.id,
             ended_at=self._format_timestamp(stopped_at),

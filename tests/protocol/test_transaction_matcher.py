@@ -293,3 +293,20 @@ def test_transaction_matcher_module_has_no_ui_serial_or_storage_imports():
     )
 
     assert imported_roots.isdisjoint({"PySide6", "serial", "sqlite3"})
+
+
+@pytest.mark.parametrize("function_code", [0x01, 0x02])
+@pytest.mark.parametrize("quantity", [1, 8, 9])
+@pytest.mark.parametrize("extra_bytes", [0, 1])
+def test_bit_read_response_requires_exact_byte_count(function_code, quantity, extra_bytes):
+    matcher = TransactionMatcher()
+    request = bytes([0x11, function_code, 0, 0, 0, quantity])
+    byte_count = (quantity + 7) // 8 + extra_bytes
+    response = bytes([0x11, function_code, byte_count]) + bytes(byte_count)
+    matcher.observe(_observed("req", 0.0, request, MessageRole.REQUEST))
+
+    facts = matcher.observe(_observed("rsp", 0.1, response, MessageRole.RESPONSE))
+
+    expected = TransactionState.ORPHAN_RESPONSE if extra_bytes else TransactionState.CONFIRMED
+    assert facts[0].state == expected
+    assert matcher.pending_count == extra_bytes

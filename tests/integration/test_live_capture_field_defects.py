@@ -16,6 +16,24 @@ _READ_REQUEST = "1103006B0001"
 _READ_RESPONSE = "1103020102"
 
 
+def test_oversized_bit_response_does_not_write_a_map_value():
+    conn, project_id, profile_id = _migrated_connection()
+    try:
+        result = _capture(
+            conn, project_id, profile_id, [_frame("110100000001"), _frame("1101020100")]
+        )
+        assert result.counters.valid_frames == 2
+        assert {tx.status for tx in result.transactions} == {"orphan_response", "timeout"}
+        cell = result.slave_maps[0x11].get_cell(MapTable.COILS, 0)
+        assert cell.raw_value is None
+        stored_values = conn.execute(
+            "SELECT count(*) FROM map_cells WHERE raw_value IS NOT NULL"
+        ).fetchone()
+        assert stored_values == (0,)
+    finally:
+        conn.close()
+
+
 def test_later_sessions_keep_stored_value_and_format_rule_of_existing_cell():
     conn, project_id, profile_id = _migrated_connection()
     try:
@@ -317,6 +335,40 @@ def test_long_response_delivered_across_several_reads_is_one_valid_frame():
             result.counters.transactions,
             result.counters.map_cells,
         ) == (2, 0, 1, 125)
+    finally:
+        conn.close()
+
+
+def test_same_session_unanswered_request_keeps_confirmed_value_provenance():
+    conn, project_id, profile_id = _migrated_connection()
+    try:
+        service = LiveCaptureService(
+            database=conn,
+            project_id=project_id,
+            serial_profile_id=profile_id,
+            serial=_FakeSerial([
+                _frame(_READ_REQUEST), _frame(_READ_RESPONSE), b"", _frame(_READ_REQUEST),
+            ]),
+            clock=_ManualClock([index * 0.05 for index in range(20)]),
+            timestamp_formatter=_timestamp,
+        )
+        service.start()
+        confirmed_result = service.process_available(max_reads=3)
+        confirmed = confirmed_result.slave_maps[0x11].get_cell(MapTable.HOLDING_REGISTERS, 107)
+        assert confirmed.raw_value.value == 258
+        service.process_available(max_reads=1)
+        stopped = service.stop()
+        conn.commit()
+
+        assert stopped.slave_maps[0x11].get_cell(MapTable.HOLDING_REGISTERS, 107) == confirmed
+        repo = MapRepository(conn)
+        slave_map = repo.get_slave_map(project_id=project_id, slave_address=0x11)
+        stored = repo.list_map_cells(slave_map.id)[0]
+        assert (stored.raw_value, stored.confidence, stored.last_seen) == (
+            258, "confirmed", confirmed.last_seen_at,
+        )
+        response = SessionRepository(conn).list_raw_frame_events(stopped.session_id)[1]
+        assert stored.source_frame_id == response.id
     finally:
         conn.close()
 

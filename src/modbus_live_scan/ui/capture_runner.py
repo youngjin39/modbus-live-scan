@@ -120,10 +120,23 @@ class CaptureWorker(QtCore.QObject):
             conn.execute("PRAGMA foreign_keys = ON")
             service = self._service_factory(conn, self._request)
             try:
-                return self._run_session(conn, service)
-            finally:
-                service.close()
-                conn.commit()
+                try:
+                    return self._run_session(conn, service)
+                except Exception as exc:
+                    service.fail(str(exc))
+                    raise
+                finally:
+                    service.close()
+                    conn.commit()
+            except Exception as exc:
+                service.fail(str(exc))
+                return CaptureProgress(
+                    status="error",
+                    counters=service.result(include_events=False).counters,
+                    slave_maps=None,
+                    new_raw_frames=(),
+                    message=f"Capture failed: {service.failure}",
+                )
         finally:
             conn.close()
 

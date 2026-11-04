@@ -257,7 +257,7 @@ def _is_compatible_read_response(
     if signature.table != payload.table:
         return False
     if isinstance(payload, ReadBitsResponsePayload):
-        return payload.bit_count >= signature.quantity
+        return payload.byte_count == (signature.quantity + 7) // 8
     return len(payload.registers) == signature.quantity
 
 

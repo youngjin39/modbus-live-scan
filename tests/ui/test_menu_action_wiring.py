@@ -270,6 +270,9 @@ class _FakeDialogs:
         self._map_csv_export_paths = list(map_csv_export_paths or [])
         self._raw_jsonl_export_paths = list(raw_jsonl_export_paths or [])
 
+    def choose_item(self, _parent, title, label, items, default_index):
+        return default_index
+
     def new_project_path(self, _parent) -> Path | None:
         return self._pop(self._new_project_paths)
 
@@ -279,7 +282,7 @@ class _FakeDialogs:
     def map_csv_export_path(self, _parent) -> Path | None:
         return self._pop(self._map_csv_export_paths)
 
-    def raw_jsonl_export_path(self, _parent) -> Path | None:
+    def raw_jsonl_export_path(self, _parent, default_name="raw-events.jsonl") -> Path | None:
         return self._pop(self._raw_jsonl_export_paths)
 
     @staticmethod

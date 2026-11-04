@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
 import sys
 from collections.abc import Callable
@@ -17,6 +18,8 @@ from modbus_live_scan.app.application import (
 )
 from modbus_live_scan.capture.live_capture import LiveCaptureCounters
 from modbus_live_scan.capture.serial_profiles import (
+    DEFAULT_SERIAL_PROFILE,
+    SUPPORTED_BAUD_RATES,
     PortProvider,
     SerialProfile,
     discover_serial_ports,
@@ -24,7 +27,6 @@ from modbus_live_scan.capture.serial_profiles import (
 )
 from modbus_live_scan.domain.map import MapTable, SlaveMap
 from modbus_live_scan.export.csv_maps import MapExportSelection, export_selected_maps_csv
-from modbus_live_scan.export.jsonl_logs import export_raw_frame_events_jsonl
 from modbus_live_scan.storage.map_repository import MapRepository
 from modbus_live_scan.storage.map_snapshot import load_project_slave_maps
 from modbus_live_scan.storage.session_repository import RawFrameEventRecord, SessionRepository
@@ -34,10 +36,17 @@ from modbus_live_scan.ui.capture_runner import (
     CaptureRunner,
     CaptureServiceFactory,
 )
+from modbus_live_scan.ui.export_actions import ExportActionService
 from modbus_live_scan.ui.map_table_model import MapTableModel, ModelRoles, ObservedSlavesModel
 from modbus_live_scan.ui.pixel_icons import load_pixel_icon
 
 _RAW_LOG_MAX_LINES = 2000
+_JSONL_EXPORTS = {
+    "raw": ("Raw", "raw", "raw"),
+    "decoded": ("Decoded", "decoded", "decoded"),
+    "transactions": ("Transactions", "transactions", "transaction"),
+    "map_updates": ("Map Updates", "map-updates", "map_update"),
+}
 _MAP_TABLE_TABS = (
     ("Coils", MapTable.COILS),
     ("Discrete Inputs", MapTable.DISCRETE_INPUTS),
@@ -53,7 +62,18 @@ class MainWindowFileDialogs(Protocol):
 
     def map_csv_export_path(self, parent: QtWidgets.QWidget) -> Path | None: ...
 
-    def raw_jsonl_export_path(self, parent: QtWidgets.QWidget) -> Path | None: ...
+    def raw_jsonl_export_path(
+        self, parent: QtWidgets.QWidget, default_name: str = "raw-events.jsonl"
+    ) -> Path | None: ...
+
+    def jsonl_export_path(
+        self, parent: QtWidgets.QWidget, title: str, default_name: str,
+    ) -> Path | None: ...
+
+    def choose_item(
+        self, parent: QtWidgets.QWidget, title: str, label: str,
+        items: list[str], default_index: int,
+    ) -> int | None: ...
 
 
 type HelpOpener = Callable[[Path], bool]
@@ -90,12 +110,30 @@ class QtFileDialogs:
             )
         )
 
-    def raw_jsonl_export_path(self, parent: QtWidgets.QWidget) -> Path | None:
+    def jsonl_export_path(
+        self, parent: QtWidgets.QWidget, title: str, default_name: str,
+    ) -> Path | None:
+        return _selected_path(QtWidgets.QFileDialog.getSaveFileName(
+            parent, title, default_name, "JSONL (*.jsonl);;All files (*)"
+        ))
+
+    def choose_item(
+        self, parent: QtWidgets.QWidget, title: str, label: str,
+        items: list[str], default_index: int,
+    ) -> int | None:
+        item, accepted = QtWidgets.QInputDialog.getItem(
+            parent, title, label, items, default_index, False
+        )
+        return items.index(item) if accepted else None
+
+    def raw_jsonl_export_path(
+        self, parent: QtWidgets.QWidget, default_name: str = "raw-events.jsonl"
+    ) -> Path | None:
         return _selected_path(
             QtWidgets.QFileDialog.getSaveFileName(
                 parent,
                 "Export Raw JSONL",
-                "raw-events.jsonl",
+                default_name,
                 "JSONL (*.jsonl);;All files (*)",
             )
         )
@@ -199,6 +237,12 @@ class MainWindow(QtWidgets.QMainWindow):
         for action in self._project_actions:
             action.setEnabled(controls_available)
 
+        if state.is_project_open and self._capture_state == "idle":
+            profile = _stored_serial_profile(state)
+            self._baud_selector.setCurrentText(str(profile.baud_rate))
+            self._data_bits_selector.setCurrentText(str(profile.data_bits))
+            self._parity_selector.setCurrentText(profile.parity)
+            self._stop_bits_selector.setCurrentText(format(profile.stop_bits, "g"))
         self._apply_slave_maps(_stored_slave_maps(state))
         self._update_capture_controls()
         if state.diagnostic:
@@ -302,6 +346,17 @@ class MainWindow(QtWidgets.QMainWindow):
         )
         export_menu.addAction(self._map_csv_export_action)
         export_menu.addAction(self._raw_jsonl_export_action)
+        for kind, (label, _suffix, _log_type) in _JSONL_EXPORTS.items():
+            if kind == "raw":
+                continue
+            action = QtGui.QAction(load_pixel_icon("export_evidence"), f"{label} JSONL", self)
+            action.setObjectName(f"{kind}_jsonl_export_action")
+            action.setToolTip(f"Export {label.lower()} event evidence as JSONL")
+            action.triggered.connect(
+                lambda _checked=False, kind=kind: self._handle_jsonl_export(kind)
+            )
+            export_menu.addAction(action)
+            self._project_actions.append(action)
         self._address_style_action = QtGui.QAction("Address Style", self)
         self._address_style_action.setObjectName("address_style_action")
         self._address_style_action.setEnabled(False)
@@ -369,7 +424,15 @@ class MainWindow(QtWidgets.QMainWindow):
         self._refresh_ports_button.setFixedWidth(34)
         toolbar.addWidget(self._refresh_ports_button)
 
-        self._baud_selector = _combo_box("baud_selector", "Baud rate", ["9600", "19200", "38400"])
+        self._baud_selector = _combo_box(
+            "baud_selector", "Baud rate", [str(rate) for rate in SUPPORTED_BAUD_RATES]
+        )
+        self._baud_selector.setEditable(True)
+        self._baud_selector.setInsertPolicy(QtWidgets.QComboBox.InsertPolicy.NoInsert)
+        self._baud_selector.setValidator(QtGui.QRegularExpressionValidator(
+            QtCore.QRegularExpression("[0-9]{1,7}"), self._baud_selector
+        ))
+        self._baud_selector.setCurrentText("9600")
         toolbar.addWidget(self._baud_selector)
 
         self._data_bits_selector = _combo_box("data_bits_selector", "Data bits", ["8", "7"])
@@ -378,7 +441,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._parity_selector = _combo_box("parity_selector", "Parity", ["E", "N", "O"])
         toolbar.addWidget(self._parity_selector)
 
-        self._stop_bits_selector = _combo_box("stop_bits_selector", "Stop bits", ["1", "2"])
+        self._stop_bits_selector = _combo_box("stop_bits_selector", "Stop bits", ["1", "1.5", "2"])
         toolbar.addWidget(self._stop_bits_selector)
 
         self._connect_button = QtWidgets.QPushButton("Connect", self)
@@ -445,17 +508,28 @@ class MainWindow(QtWidgets.QMainWindow):
             self.statusBar().showMessage("No COM ports found.")
 
     def _handle_map_csv_export(self) -> None:
-        path = self._file_dialogs.map_csv_export_path(self)
-        if path is None:
-            self.statusBar().showMessage("Map CSV export cancelled.")
-            return
         state = self._project_controller.state
         if not _project_can_export(state):
             self.statusBar().showMessage("Open a project before exporting map CSV.")
             return
-
         try:
-            content = _map_csv_content(state)
+            items, options = _map_export_options(state)
+            selections = options[0]
+            if len(items) > 1:
+                index = self._file_dialogs.choose_item(
+                    self, "Export Map CSV", "Scope:", items, 0
+                )
+                if index is None:
+                    self.statusBar().showMessage("Map CSV export cancelled.")
+                    return
+                selections = options[index]
+            path = self._file_dialogs.map_csv_export_path(self)
+            if path is None:
+                self.statusBar().showMessage("Map CSV export cancelled.")
+                return
+            if self._refuse_database_export(Path(path)):
+                return
+            content = _map_csv_content(state, selections)
             _write_text(Path(path), content)
         except (OSError, sqlite3.Error, RuntimeError) as exc:
             self.statusBar().showMessage(f"Map CSV export failed: {exc}")
@@ -463,22 +537,57 @@ class MainWindow(QtWidgets.QMainWindow):
         self.statusBar().showMessage(f"Exported map CSV to {Path(path)}")
 
     def _handle_raw_jsonl_export(self) -> None:
-        path = self._file_dialogs.raw_jsonl_export_path(self)
-        if path is None:
-            self.statusBar().showMessage("Raw JSONL export cancelled.")
-            return
+        self._handle_jsonl_export("raw")
+
+    def _handle_jsonl_export(self, kind: str) -> None:
+        label, suffix, log_type = _JSONL_EXPORTS[kind]
+        title = f"{label} JSONL"
         state = self._project_controller.state
         if not _project_can_export(state):
-            self.statusBar().showMessage("Open a project before exporting raw JSONL.")
+            self.statusBar().showMessage(
+                f"Open a project before exporting {label.lower()} JSONL."
+            )
             return
-
         try:
-            content = _raw_jsonl_content(state)
+            sessions = _export_sessions(state)
+            session_id = None
+            if sessions:
+                default_index = next((i for i, row in enumerate(sessions) if row[3]), 0)
+                items = [f"Session {sid} | {started} | {status} | {count} frames"
+                         for sid, started, status, count in sessions]
+                index = self._file_dialogs.choose_item(
+                    self, f"Export {title}", "Session:", items, default_index
+                )
+                if index is None:
+                    self.statusBar().showMessage(f"{title} export cancelled.")
+                    return
+                session_id = sessions[index][0]
+            default_name = (f"session-{session_id}-{suffix}.jsonl" if session_id is not None
+                            else f"{suffix}-events.jsonl")
+            if kind == "raw":
+                path = self._file_dialogs.raw_jsonl_export_path(self, default_name)
+            else:
+                path = self._file_dialogs.jsonl_export_path(self, f"Export {title}", default_name)
+            if path is None:
+                self.statusBar().showMessage(f"{title} export cancelled.")
+                return
+            if self._refuse_database_export(Path(path)):
+                return
+            content = _jsonl_content(state, session_id, log_type)
             _write_text(Path(path), content)
         except (OSError, sqlite3.Error, RuntimeError) as exc:
-            self.statusBar().showMessage(f"Raw JSONL export failed: {exc}")
+            self.statusBar().showMessage(f"{title} export failed: {exc}")
             return
-        self.statusBar().showMessage(f"Exported raw JSONL to {Path(path)}")
+        self.statusBar().showMessage(f"Exported {label.lower()} JSONL to {Path(path)}")
+
+    def _refuse_database_export(self, path: Path) -> bool:
+        database = self._project_controller.state.project_path
+        if database is not None and _is_database_export_target(path, database):
+            self.statusBar().showMessage(
+                f"Export refused: {path} is the open project database."
+            )
+            return True
+        return False
 
     def _update_capture_controls(self) -> None:
         state = self._project_controller.state
@@ -520,7 +629,7 @@ class MainWindow(QtWidgets.QMainWindow):
                 f"{self._parity_selector.currentText()}"
                 f"{self._stop_bits_selector.currentText()}"
             ),
-            baud_rate=int(self._baud_selector.currentText()),
+            baud_rate=_baud_rate(self._baud_selector.currentText()),
             data_bits=int(self._data_bits_selector.currentText()),
             parity=self._parity_selector.currentText(),
             stop_bits=float(self._stop_bits_selector.currentText()),
@@ -871,6 +980,35 @@ def _project_display_name(state: ProjectWorkspaceState) -> str:
     return state.project_path.name
 
 
+def _baud_rate(text: str) -> int:
+    """Parse typed baud text; anything that is not a short digit string becomes 0 (invalid)."""
+    if not (text.isascii() and text.isdigit()) or len(text) > 7:
+        return 0
+    return int(text)
+
+
+def _stored_serial_profile(state: ProjectWorkspaceState) -> SerialProfile:
+    if state.project_path is None or state.project_id is None:
+        return DEFAULT_SERIAL_PROFILE
+    try:
+        with closing(sqlite3.connect(state.project_path)) as conn:
+            conn.row_factory = sqlite3.Row
+            row = conn.execute(
+                """
+                SELECT p.* FROM capture_sessions s
+                JOIN serial_profiles p ON p.id = s.serial_profile_id
+                WHERE s.project_id = ? ORDER BY s.id DESC LIMIT 1
+                """, (state.project_id,),
+            ).fetchone()
+            if row is None:
+                row = conn.execute(
+                    "SELECT * FROM serial_profiles WHERE is_default = 1 ORDER BY id LIMIT 1"
+                ).fetchone()
+        return SerialProfile.from_storage_fields(dict(row)) if row else DEFAULT_SERIAL_PROFILE
+    except (sqlite3.Error, KeyError, TypeError, ValueError):
+        return DEFAULT_SERIAL_PROFILE
+
+
 def _stored_slave_maps(state: ProjectWorkspaceState) -> tuple[SlaveMap, ...]:
     if state.project_path is None or state.project_id is None:
         return ()
@@ -900,67 +1038,88 @@ def _project_can_export(state: ProjectWorkspaceState) -> bool:
     return state.project_path is not None and state.project_id is not None
 
 
-def _map_csv_content(state: ProjectWorkspaceState) -> str:
+def _map_csv_content(
+    state: ProjectWorkspaceState, selections: tuple[MapExportSelection, ...],
+) -> str:
     if state.project_path is None or state.project_id is None:
         raise RuntimeError("project is not open")
 
-    with sqlite3.connect(state.project_path) as conn:
+    with closing(sqlite3.connect(state.project_path)) as conn:
         conn.execute("PRAGMA foreign_keys = ON")
         repository = MapRepository(conn)
         return export_selected_maps_csv(
             repository,
             project_id=state.project_id,
-            selections=_map_export_selections(conn, project_id=state.project_id),
+            selections=selections,
         )
 
 
-def _raw_jsonl_content(state: ProjectWorkspaceState) -> str:
+def _jsonl_content(
+    state: ProjectWorkspaceState, session_id: int | None, log_type: str,
+) -> str:
     if state.project_path is None or state.project_id is None:
         raise RuntimeError("project is not open")
 
-    with sqlite3.connect(state.project_path) as conn:
+    with closing(sqlite3.connect(state.project_path)) as conn:
         conn.execute("PRAGMA foreign_keys = ON")
-        session_id = _latest_session_id(conn, project_id=state.project_id)
         if session_id is None:
             return ""
-        return export_raw_frame_events_jsonl(
-            SessionRepository(conn),
-            project_id=state.project_id,
-            session_id=session_id,
+        service = ExportActionService(
+            map_repository=MapRepository(conn), session_repository=SessionRepository(conn),
+            connection=conn,
         )
+        return service.jsonl(
+            project_id=state.project_id, session_id=session_id, log_type=log_type,
+        ).content
 
 
-def _map_export_selections(
-    conn: sqlite3.Connection,
-    *,
-    project_id: int,
-) -> tuple[MapExportSelection, ...]:
-    rows = conn.execute(
-        """
-        SELECT slave_address
-        FROM slave_maps
-        WHERE project_id = ?
-        ORDER BY slave_address
-        """,
-        (project_id,),
-    ).fetchall()
-    return tuple(MapExportSelection(slave_address=int(row[0])) for row in rows)
+def _map_export_options(
+    state: ProjectWorkspaceState,
+) -> tuple[list[str], list[tuple[MapExportSelection, ...]]]:
+    with closing(sqlite3.connect(state.project_path)) as conn:
+        rows = conn.execute(
+            """
+            SELECT DISTINCT s.slave_address, c.table_name FROM slave_maps s
+            JOIN map_cells c ON c.slave_map_id = s.id
+            WHERE s.project_id = ? ORDER BY s.slave_address
+            """, (state.project_id,),
+        ).fetchall()
+    addresses = sorted({address for address, _table in rows})
+    items = ["All slaves"]
+    options = [tuple(MapExportSelection(address) for address in addresses)]
+    for address in addresses:
+        items.append(f"Slave {address} | all tables")
+        options.append((MapExportSelection(address),))
+        tables = {table for slave, table in rows if slave == address}
+        for title, table in _MAP_TABLE_TABS:
+            if table.value in tables:
+                items.append(f"Slave {address} | {title}")
+                options.append((MapExportSelection(address, table.value),))
+    return items, options
 
 
-def _latest_session_id(conn: sqlite3.Connection, *, project_id: int) -> int | None:
-    row = conn.execute(
-        """
-        SELECT id
-        FROM capture_sessions
-        WHERE project_id = ?
-        ORDER BY id DESC
-        LIMIT 1
-        """,
-        (project_id,),
-    ).fetchone()
-    if row is None:
-        return None
-    return int(row[0])
+def _export_sessions(state: ProjectWorkspaceState) -> list[tuple[int, str, str, int]]:
+    with closing(sqlite3.connect(state.project_path)) as conn:
+        return conn.execute(
+            """
+            SELECT s.id, s.started_at, s.status, COUNT(f.id)
+            FROM capture_sessions s LEFT JOIN frame_events f ON f.session_id = s.id
+            WHERE s.project_id = ? GROUP BY s.id ORDER BY s.id DESC
+            """, (state.project_id,),
+        ).fetchall()
+
+
+def _is_database_export_target(path: Path, database: Path) -> bool:
+    resolved = database.resolve()
+    protected = [resolved, *(Path(str(resolved) + suffix)
+                             for suffix in ("-journal", "-wal", "-shm"))]
+    target = os.path.normcase(str(path.resolve()))
+    for candidate in protected:
+        if target == os.path.normcase(str(candidate)):
+            return True
+        if path.exists() and candidate.exists() and os.path.samefile(path, candidate):
+            return True
+    return False
 
 
 def _write_text(path: Path, content: str) -> None:
@@ -998,3 +1157,4 @@ def _open_local_file(path: Path) -> bool:
 
 
 __all__ = ["MainWindow", "MainWindowFileDialogs", "QtFileDialogs"]
+

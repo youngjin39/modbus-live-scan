@@ -159,8 +159,9 @@ def _require_project_database_target(database_path: Path, *, create: bool) -> No
 def _is_project_database(database_path: Path) -> bool:
     if database_path.stat().st_size == 0:
         return False
-    conn = sqlite3.connect(f"{database_path.resolve().as_uri()}?mode=ro", uri=True)
+    conn = sqlite3.connect(str(database_path))
     try:
+        conn.execute("PRAGMA query_only = ON")
         tables = {
             str(row[0])
             for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
